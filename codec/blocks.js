@@ -155,12 +155,14 @@ export class BlockEngine {
         spending.valueUnresolved > 0 ? null
           : block.transactions[0].outputs.reduce((s, o) => s + o.value, 0)
             <= this.subsidy(height) + spending.fees,
-      'btc:rule-blockctx-witness-commitment': ({ block }) => {
-        const hasWitness = block.transactions.some((tx) => tx.witness?.some((s) => s.length > 0));
-        if (!hasWitness) return null;
-        const commitment = this.witnessCommitment(block.transactions[0]);
-        if (!commitment) return false;
-        return commitment === this.witnessCommitmentHash(block);
+      // Core's CheckWitnessMalleation. The block hash doesn't cover witness data, so
+      // without a commitment (or before segwit) there may be none at all.
+      'btc:rule-blockctx-witness-commitment': ({ block, height }) => {
+        const active = height == null || height >= (params.segwitHeight ?? 0);
+        const commitment = active ? this.witnessCommitment(block.transactions[0]) : null;
+        if (!commitment) return block.transactions.some((tx) => tx.witness?.some((s) => s.length > 0)) ? false : null;
+        const items = block.transactions[0].witness?.[0] ?? []; // the reserved value: one item of 32 bytes
+        return items.length === 1 && items[0].length === 64 && commitment === this.witnessCommitmentHash(block);
       },
     };
   }
