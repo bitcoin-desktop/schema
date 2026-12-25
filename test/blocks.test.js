@@ -155,25 +155,25 @@ function seqlockCase({ version, sequence, coinHeight, spendHeight }) {
 }
 
 test('BIP68 height lock: immature relative lock fails, mature passes', () => {
-  // relative lock of 5; coin at 100000
-  const immature = seqlockCase({ version: 2, sequence: 5, coinHeight: 100000, spendHeight: 100004 });
+  // relative lock of 5; coin at 500000
+  const immature = seqlockCase({ version: 2, sequence: 5, coinHeight: 500000, spendHeight: 500004 });
   assert.equal(immature.ok, false);
   assert.equal(immature.error, 'bad-txns-nonfinal');
-  const mature = seqlockCase({ version: 2, sequence: 5, coinHeight: 100000, spendHeight: 100005 });
+  const mature = seqlockCase({ version: 2, sequence: 5, coinHeight: 500000, spendHeight: 500005 });
   assert.equal(mature.ok, true, 'spendHeight == coinHeight + 5 satisfies the lock');
 });
 
 test('BIP68 is exempt for v1 txs and for the disable flag', () => {
   // identical immature case but version 1 -> no relative lock
-  assert.equal(seqlockCase({ version: 1, sequence: 5, coinHeight: 100000, spendHeight: 100001 }).ok, true);
+  assert.equal(seqlockCase({ version: 1, sequence: 5, coinHeight: 500000, spendHeight: 500001 }).ok, true);
   // v2 but disable flag (bit 31) set -> exempt; 0xffffffff is the canonical final sequence
-  assert.equal(seqlockCase({ version: 2, sequence: 0xffffffff, coinHeight: 100000, spendHeight: 100001 }).ok, true);
-  assert.equal(seqlockCase({ version: 2, sequence: 0x80000005, coinHeight: 100000, spendHeight: 100001 }).ok, true);
+  assert.equal(seqlockCase({ version: 2, sequence: 0xffffffff, coinHeight: 500000, spendHeight: 500001 }).ok, true);
+  assert.equal(seqlockCase({ version: 2, sequence: 0x80000005, coinHeight: 500000, spendHeight: 500001 }).ok, true);
 });
 
 test('BIP68 time-based and out-of-window locks skip honestly', () => {
   // type flag (bit 22) set -> time-based; no per-coin MTP in this context -> skip (null)
-  assert.equal(seqlockCase({ version: 2, sequence: 0x00400005, coinHeight: 100000, spendHeight: 100001 }).ok, null);
+  assert.equal(seqlockCase({ version: 2, sequence: 0x00400005, coinHeight: 500000, spendHeight: 500001 }).ok, null);
   // height-based lock on an out-of-window coin (external, height unknown) -> skip
   const block = {
     header: blocks[0].header,
@@ -186,7 +186,7 @@ test('BIP68 time-based and out-of-window locks skip honestly', () => {
   const ext = new Map([['cc'.repeat(32), { version: 1, lockTime: 0,
     inputs: [{ prevout: { txid: 'dd'.repeat(32), vout: 0 }, scriptSig: '', sequence: 0xffffffff }],
     outputs: [{ value: 2, scriptPubKey: '51' }] }]]);
-  const r = engine.validateBlockContext(block, { height: 100001, utxo: new Map(), external: ext, mtp: 1 })
+  const r = engine.validateBlockContext(block, { height: 500001, utxo: new Map(), external: ext, mtp: 1 })
     .results.find((x) => x.label === 'sequence-locks');
   assert.equal(r.ok, null, 'unknown coin height -> honest skip, never a false reject');
 });

@@ -1,0 +1,41 @@
+{
+ "comment": "Relative locks (BIP68) just before and at the CSV height, set to 200 with -testactivationheight. \"accepted\" and \"reason\" are what an offline Bitcoin Core regtest node said (generateblock).",
+ "vectors": [
+  {
+   "csvHeight": 200,
+   "height": 199,
+   "coinHeight": 1,
+   "lock": 1000,
+   "accepted": true,
+   "reason": null,
+   "tx": "0200000001f90344ddd9a16af4f07ed7af45a2e9aec7b443ae92f7bf6560bbaea78cb122b90000000000e803000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "csvHeight": 200,
+   "height": 199,
+   "coinHeight": 2,
+   "lock": 1,
+   "accepted": true,
+   "reason": null,
+   "tx": "020000000122ea6542f9b592e9cc0b8d6e02eeac9212efd6eda177ed157d9321680975d67800000000000100000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "csvHeight": 200,
+   "height": 200,
+   "coinHeight": 1,
+   "lock": 1000,
+   "accepted": false,
+   "reason": "bad-txns-nonfinal",
+   "tx": "0200000001f90344ddd9a16af4f07ed7af45a2e9aec7b443ae92f7bf6560bbaea78cb122b90000000000e803000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "csvHeight": 200,
+   "height": 200,
+   "coinHeight": 2,
+   "lock": 1,
+   "accepted": true,
+   "reason": null,
+   "tx": "020000000122ea6542f9b592e9cc0b8d6e02eeac9212efd6eda177ed157d9321680975d67800000000000100000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  }
+ ]
+}
