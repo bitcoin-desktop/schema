@@ -209,21 +209,15 @@ export class ScriptInterpreter {
     this.scriptEngine = scriptEngine;
     this.limits = limits;
     this.handlers = this.#buildHandlers();
-    // Per-transaction sighash midstate cache (BIP143/BIP341 hashPrevouts,
-    // hashSequence, hashOutputs, etc. depend only on the whole tx, not the input
-    // being signed). Without this, a tx with n segwit/taproot inputs recomputes
-    // these O(n)-sized hashes n times = O(n^2); a 1,400-input consolidation then
-    // takes ~minutes. Keyed by the tx object (WeakMap) so it clears itself.
-    this._sigCache = new WeakMap();
-  }
-
-  #txCache(tx) {
-    let c = this._sigCache.get(tx);
-    if (!c) { c = {}; this._sigCache.set(tx, c); }
-    return c;
   }
 
   // ---- sighash ----
+  //
+  // The BIP 143, BIP 341 and unified messages hash all of the transaction's
+  // inputs, outputs and prevouts, which is the same for every input. To do that
+  // once for a tx with many inputs, pass one object as `cache` for all of them
+  // (start with {}; like Core's PrecomputedTransactionData). It's only right
+  // while the tx and its prevouts stay the same, so without it nothing is kept.
 
   sighashLegacy(tx, inIndex, scriptCodeHex, hashType) {
     scriptCodeHex = bytesToHex(stripCodeSeparators(hexToBytes(scriptCodeHex)));
@@ -251,7 +245,7 @@ export class ScriptInterpreter {
     return dsha256(buf);
   }
 
-  sighashWitnessV0(tx, inIndex, scriptCodeHex, amount, hashType) {
+  sighashWitnessV0(tx, inIndex, scriptCodeHex, amount, hashType, { cache: C = {} } = {}) {
     const anyone = hashType & 0x80;
     const base = hashType & 0x1f;
     const zero = new Uint8Array(32);
@@ -271,8 +265,7 @@ export class ScriptInterpreter {
       return out;
     };
     const serOut = (o) => this.codec.encode('TransactionOutput', o);
-    // These three depend only on the whole tx — memoize per tx (see #txCache).
-    const C = this.#txCache(tx);
+    // These three depend only on the whole tx, so they can come from the cache.
     const hashPrevouts = anyone ? zero : (C.wPrevouts ??= dsha256(cat(tx.inputs.map(outpoint))));
     const hashSequence = (anyone || base === 2 || base === 3) ? zero
       : (C.wSequence ??= dsha256(cat(tx.inputs.map((i) => u32(i.sequence)))));
@@ -295,7 +288,7 @@ export class ScriptInterpreter {
   // BIP 341 signature message. Single SHA-256 hashing throughout (not double),
   // wrapped in the TapSighash tag. Commits to every input's amount AND
   // scriptPubKey — hence `prevouts` is the full per-input array.
-  sighashTaproot(tx, inIndex, prevouts, hashType, { annex = null, leafHash = null, codeSepPos = 0xffffffff } = {}) {
+  sighashTaproot(tx, inIndex, prevouts, hashType, { annex = null, leafHash = null, codeSepPos = 0xffffffff, cache: C = {} } = {}) {
     if (![0x00, 0x01, 0x02, 0x03, 0x81, 0x82, 0x83].includes(hashType)) fail('invalid taproot sighash type');
     const anyone = hashType & 0x80;
     const base = hashType & 0x03; // 0 = DEFAULT (ALL semantics)
@@ -311,8 +304,7 @@ export class ScriptInterpreter {
     const outpoint = (inp) => cat([hexToBytes(inp.prevout.txid).reverse(), u32(inp.prevout.vout)]);
 
     // sha_prevouts/amounts/scriptpubkeys/sequences/outputs depend only on the
-    // whole tx (+ its prevout set, identical across inputs) — memoize per tx.
-    const C = this.#txCache(tx);
+    // whole tx (+ its prevout set, identical across inputs): see `cache` above.
     const parts = [u8(0x00), u8(hashType), u32(tx.version), u32(tx.lockTime)];
     if (!anyone) {
       parts.push(C.tPrevouts ??= sha256(cat(tx.inputs.map(outpoint))));
@@ -346,7 +338,7 @@ export class ScriptInterpreter {
   // kept), 1 = witness v0 (BIP 143 scriptCode), 2 = taproot key path,
   // 3 = tapscript (leafHash, key version 0, codeseparator position).
   sighashUnified(tx, inIndex, prevouts, hashType, scriptType,
-      { scriptCodeHex = null, annex = null, leafHash = null, codeSepPos = 0xffffffff } = {}) {
+      { scriptCodeHex = null, annex = null, leafHash = null, codeSepPos = 0xffffffff, cache: C = {} } = {}) {
     if (!(hashType & SIGHASH_UNIFIED)) fail('unified sighash without SIGHASH_UNIFIED');
     if (!prevouts || prevouts.length !== tx.inputs.length) throw new NeedsPrevouts('unified sighash needs every input prevout');
     const taproot = scriptType === 2 || scriptType === 3;
@@ -367,7 +359,6 @@ export class ScriptInterpreter {
     const varbytes = (bytes) => cat([compactSize(bytes.length), bytes]);
     const outpoint = (inp) => cat([hexToBytes(inp.prevout.txid).reverse(), u32(inp.prevout.vout)]);
     const serOut = (o) => this.codec.encode('TransactionOutput', o);
-    const C = this.#txCache(tx);
     const parts = [u8(0x00), u8(hashType & 0xff), u32(tx.version), u32(tx.lockTime), u8(0x00)];
     if (!anyone) {
       parts.push(C.tPrevouts ??= sha256(cat(tx.inputs.map(outpoint))));
@@ -411,7 +402,7 @@ export class ScriptInterpreter {
       if (hashType === 0x00) fail('explicit SIGHASH_DEFAULT in 65-byte signature');
       sig = sigBytes.subarray(0, 64);
     } else if (sigBytes.length !== 64) fail('bad schnorr signature size');
-    const tail = { annex: ctx.annex, leafHash: ctx.leafHash, codeSepPos: ctx.codeSepPos ?? 0xffffffff };
+    const tail = { annex: ctx.annex, leafHash: ctx.leafHash, codeSepPos: ctx.codeSepPos ?? 0xffffffff, cache: ctx.cache };
     const msg = (ctx.unified && (hashType & SIGHASH_UNIFIED))
       ? this.sighashUnified(ctx.tx, ctx.inIndex, ctx.prevouts, hashType, 3, tail)
       : this.sighashTaproot(ctx.tx, ctx.inIndex, ctx.prevouts, hashType, tail);
@@ -451,9 +442,9 @@ export class ScriptInterpreter {
     if (!sig || !pub) return false;
     const witnessV0 = ctx.sigVersion === 'witnessV0';
     const hash = (ctx.unified && (hashType & SIGHASH_UNIFIED))
-      ? this.sighashUnified(ctx.tx, ctx.inIndex, ctx.prevouts, hashType, witnessV0 ? 1 : 0, { scriptCodeHex: scriptCode })
+      ? this.sighashUnified(ctx.tx, ctx.inIndex, ctx.prevouts, hashType, witnessV0 ? 1 : 0, { scriptCodeHex: scriptCode, cache: ctx.cache })
       : witnessV0
-        ? this.sighashWitnessV0(ctx.tx, ctx.inIndex, scriptCode, ctx.amount, hashType)
+        ? this.sighashWitnessV0(ctx.tx, ctx.inIndex, scriptCode, ctx.amount, hashType, { cache: ctx.cache })
         : this.sighashLegacy(ctx.tx, ctx.inIndex, scriptCode, hashType);
     return verifyEcdsa(hash, sig, pub);
   }
@@ -753,8 +744,8 @@ export class ScriptInterpreter {
 
   // Core's VerifyWitnessProgram. `isP2SH` matters for v1: a P2SH-wrapped
   // 32-byte v1 program is not taproot (BIP 341) and falls through as unknown.
-  #verifyWitnessProgram(tx, inIndex, version, programHex, amount, flags, isP2SH, allPrevouts, unified = false) {
-    const extra = { prevouts: allPrevouts, unified };
+  #verifyWitnessProgram(tx, inIndex, version, programHex, amount, flags, isP2SH, allPrevouts, unified, cache) {
+    const extra = { prevouts: allPrevouts, unified, cache };
     const witness = (tx.witness?.[inIndex] ?? []).map(hexToBytes);
     if (version === 0) {
       if (programHex.length === 64) { // BIP 141 P2WSH
@@ -772,7 +763,7 @@ export class ScriptInterpreter {
     if (version === 1 && programHex.length === 64 && !isP2SH) { // BIP 341 taproot
       if (flags && !flags.has('TAPROOT')) return { ok: true }; // not enabled: anyone-can-spend, as in Core
       if (!allPrevouts) return { ok: null, reason: 'taproot needs every input prevout resolved' };
-      return this.#verifyTaproot(tx, inIndex, allPrevouts, flags, unified);
+      return this.#verifyTaproot(tx, inIndex, allPrevouts, flags, unified, cache);
     }
     // BIP 431 pay-to-anchor: Core accepts OP_1 <0x4e73> with an empty witness
     // outright, bare (not P2SH-wrapped), even under DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM.
@@ -797,7 +788,7 @@ export class ScriptInterpreter {
   // BIP 341 taproot spend verification: key path (one Schnorr signature
   // with the tweaked output key) or script path (reveal a leaf script and
   // a control block proving its commitment, then execute as tapscript).
-  #verifyTaproot(tx, inIndex, prevouts, flags = null, unified = false) {
+  #verifyTaproot(tx, inIndex, prevouts, flags, unified, cache) {
     const program = hexToBytes(prevouts[inIndex].scriptPubKey.slice(4));
     const witness = (tx.witness?.[inIndex] ?? []).map(hexToBytes);
     if (!witness.length) return { ok: false, error: 'empty taproot witness' };
@@ -819,8 +810,8 @@ export class ScriptInterpreter {
       } else if (raw.length !== 64) return { ok: false, error: 'bad key-path signature size' };
       try {
         const msg = (unified && (hashType & SIGHASH_UNIFIED))
-          ? this.sighashUnified(tx, inIndex, prevouts, hashType, 2, { annex })
-          : this.sighashTaproot(tx, inIndex, prevouts, hashType, { annex });
+          ? this.sighashUnified(tx, inIndex, prevouts, hashType, 2, { annex, cache })
+          : this.sighashTaproot(tx, inIndex, prevouts, hashType, { annex, cache });
         return verifySchnorr(msg, sig, program)
           ? { ok: true, path: 'key' } : { ok: false, error: 'invalid key-path schnorr signature' };
       } catch (e) {
@@ -854,7 +845,7 @@ export class ScriptInterpreter {
     const scriptHex = bytesToHex(script);
     const ctx = {
       tx, inIndex, prevouts, amount: prevouts[inIndex].value,
-      sigVersion: 'tapscript', leafHash, annex, budget: { n: 50 + witnessSize }, flags, unified,
+      sigVersion: 'tapscript', leafHash, annex, budget: { n: 50 + witnessSize }, flags, unified, cache,
     };
     const r = this.execute(scriptHex, stack, ctx);
     if (!r.ok) return { ...r, path: 'script' };
@@ -870,16 +861,18 @@ export class ScriptInterpreter {
   // `unifiedSighash`: whether Knots' unified opt-in sighash applies (the block
   // is at or past the chain's activation height); an opted-in signature is
   // then verified against that message, and needs `allPrevouts` like taproot.
-  verifyInput(tx, inIndex, prevout, allPrevouts = null, flags = null, { unifiedSighash = false } = {}) {
+  // `cache`: pass one object for all inputs of a tx to hash its shared parts once
+  // (see "sighash" above); on its own, each call starts afresh.
+  verifyInput(tx, inIndex, prevout, allPrevouts = null, flags = null, { unifiedSighash = false, cache = {} } = {}) {
     try {
-      return this.#verifyInput(tx, inIndex, prevout, allPrevouts, flags, unifiedSighash);
+      return this.#verifyInput(tx, inIndex, prevout, allPrevouts, flags, unifiedSighash, cache);
     } catch (e) {
       if (e instanceof NeedsPrevouts) return { ok: null, reason: 'unified sighash needs every input prevout resolved', type: this.scriptEngine.classify(prevout.scriptPubKey).type };
       throw e;
     }
   }
 
-  #verifyInput(tx, inIndex, prevout, allPrevouts, flags, unified) {
+  #verifyInput(tx, inIndex, prevout, allPrevouts, flags, unified, cache) {
     // Core's VerifyScript, in its order: scriptSig then scriptPubKey on one
     // stack; bare witness program; P2SH (redeem script, then a wrapped witness
     // program); CLEANSTACK; unexpected witness. P2SH and segwit are only active
@@ -888,7 +881,7 @@ export class ScriptInterpreter {
     const spk = prevout.scriptPubKey;
     let type = this.scriptEngine.classify(spk).type;
     const input = tx.inputs[inIndex];
-    const ctx = { tx, inIndex, amount: prevout.value, sigVersion: 'legacy', flags, prevouts: allPrevouts, unified };
+    const ctx = { tx, inIndex, amount: prevout.value, sigVersion: 'legacy', flags, prevouts: allPrevouts, unified, cache };
     const p2shActive = flags === null || flags.has('P2SH');
     const witnessActive = flags === null || flags.has('WITNESS');
     const pushOnly = this.scriptEngine.parse(input.scriptSig).every((o) => o.code <= 0x60);
@@ -907,7 +900,7 @@ export class ScriptInterpreter {
     if (bare) {
       hadWitness = true;
       if (input.scriptSig.length) return { ok: false, error: 'WITNESS_MALLEATED', type };
-      const w = this.#verifyWitnessProgram(tx, inIndex, bare.version, bare.program, prevout.value, flags, false, allPrevouts, unified);
+      const w = this.#verifyWitnessProgram(tx, inIndex, bare.version, bare.program, prevout.value, flags, false, allPrevouts, unified, cache);
       if (w.ok !== true) return { ...w, type };
       witnessResult = w; // keeps e.g. the taproot `path`
       stack = [Uint8Array.of(1)]; // Core's stack.resize(1): one element, so the CLEANSTACK check below passes
@@ -926,7 +919,7 @@ export class ScriptInterpreter {
         hadWitness = true;
         // the scriptSig must be exactly one push of the redeem script
         if (input.scriptSig !== bytesToHex(pushEncode(redeem))) return { ok: false, error: 'WITNESS_MALLEATED_P2SH', type };
-        const w = this.#verifyWitnessProgram(tx, inIndex, wrapped.version, wrapped.program, prevout.value, flags, true, allPrevouts, unified);
+        const w = this.#verifyWitnessProgram(tx, inIndex, wrapped.version, wrapped.program, prevout.value, flags, true, allPrevouts, unified, cache);
         if (w.ok !== true) return { ...w, type };
         witnessResult = w;
         stack = [Uint8Array.of(1)];
