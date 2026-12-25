@@ -594,7 +594,7 @@ export class ScriptInterpreter {
 
       // BIP 65 / BIP 112 are flag-gated in Core: without the flag the opcode is
       // the pre-softfork NOP2 / NOP3 (a plain no-op, not "discouraged"). With
-      // no flag set at all (null/undefined, the block-validation default) both
+      // no flag set at all (null/undefined, the default for callers that pass none) both
       // stay enforced, matching the P2SH gate; a flag set that omits them
       // turns them off.
       OP_CHECKLOCKTIMEVERIFY: (s, ctx) => {

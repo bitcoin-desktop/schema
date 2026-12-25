@@ -59,7 +59,26 @@ test('CHECKLOCKTIMEVERIFY and CHECKSEQUENCEVERIFY are no-ops before they activat
     assert.equal(scripts(main, height, `02f401${op}`, ''), false, op);
   }
 });
-test('policy rules are not consensus: a high-S or failing non-empty signature is judged by the script alone', () => {
+test('policy rules are not consensus: a failing non-empty signature is judged by the script alone', () => {
   const sig = '3006020101020101' + '01'; // valid DER, does not verify: NULLFAIL is policy
   assert.equal(scripts(reg, 200, `21${G}ac91`, '09' + sig), true);
+});
+
+test('testnet3: its heights and its exception block', () => {
+  const test3 = createKernel({ ...schemas, network: 'btc:testnet' });
+  for (const [height, flag] of [[330776, 'DERSIG'], [581885, 'CHECKLOCKTIMEVERIFY'], [770112, 'CHECKSEQUENCEVERIFY'], [834624, 'NULLDUMMY']]) {
+    assert.equal(test3.blocks.scriptFlags(height - 1).has(flag), false, flag);
+    assert.equal(test3.blocks.scriptFlags(height).has(flag), true, flag);
+  }
+  assert.equal(list(test3, 514, '00000000dd30457c001f4095d208cc1296b0eed002427aa599874af7a432b105'), '');
+});
+test('block validation looks its own block up among the exceptions', () => {
+  const p2sh = ['a914' + '00'.repeat(20) + '87', '51']; // the redeem script does not hash to the program
+  const swap = (scriptFlagExceptions) => createKernel({ ...schemas, network: 'btc:regtest', chain: { ...schemas.chain, '@graph': schemas.chain['@graph'].map((n) => (n['@id'] === 'btc:regtest' ? { ...n, scriptFlagExceptions } : n)) } });
+  const taproot = ['5120' + G.slice(2), '']; // no witness: only valid where taproot is off
+  const hash = reg.codec.blockHash({ version: 4, prevBlockHash: '00'.repeat(32), merkleRoot: '00'.repeat(32), time: 0, bits: 0x207fffff, nonce: 0 });
+  assert.equal(scripts(reg, 200, ...taproot), false);
+  assert.equal(scripts(swap({ [hash]: ['P2SH', 'WITNESS'] }), 200, ...taproot), true);
+  assert.equal(scripts(swap({ ['ff'.repeat(32)]: ['P2SH', 'WITNESS'] }), 200, ...taproot), false);
+  assert.equal(scripts(reg, 200, ...p2sh), false);
 });
