@@ -327,9 +327,8 @@
           "label": "witness-commitment",
           "errorCode": "bad-witness-merkle-match",
           "bip": 141,
-          "activationParam": "segwitHeight",
-          "comment": "If any transaction has witness data, the coinbase must carry a commitment output (OP_RETURN 0xaa21a9ed\u2026) equal to dsha256(witnessMerkleRoot || witnessReservedValue). Active from params.segwitHeight.",
-          "check": "commitment(coinbase) == dsha256(witnessMerkleRoot(block) || witnessReserved)"
+          "comment": "From params.segwitHeight, if the coinbase carries a commitment output (OP_RETURN 0xaa21a9ed\u2026), its witness must be exactly one 32-byte item, the reserved value, and the commitment must equal dsha256(witnessMerkleRoot || witnessReservedValue). Without a commitment, and in every block before that height, no transaction may have witness data. Core reports these as bad-witness-nonce-size, bad-witness-merkle-match and unexpected-witness.",
+          "check": "height >= params.segwitHeight and hasCommitment(coinbase) ? isOne32ByteItem(coinbase.witness) and commitment(coinbase) == dsha256(witnessMerkleRoot(block) || witnessReserved) : not any(block.transactions, hasWitness)"
         },
         {
           "@id": "btc:rule-blockctx-sigops",
