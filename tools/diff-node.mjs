@@ -8,8 +8,8 @@
 //
 //   --rpc host:port    default 127.0.0.1:8332
 //   --cookie file      Core's .cookie, or set RPC_AUTH=user:password
-//   --from N --to N    a range; or --last N (default 10); or --sample N,
-//                      spread evenly over the chain
+//   --from N [--to N]  a range, up to the tip by default; or --last N
+//                      (default 10); or --sample N, spread over the chain
 //   --kernel file.js   for a network this repo doesn't have: a module with
 //                      loadKernel(), which returns what createKernel does
 //
@@ -23,7 +23,11 @@ import { createKernel } from '../codec/kernel.js';
 import { GcsFilter } from '../codec/filters.js';
 import { bytesToHex } from '../codec/hash.js';
 
-const sats = (btc) => Math.round(btc * 1e8);
+const sats = (btc) => (btc === undefined ? undefined : Math.round(btc * 1e8));
+
+// The node couldn't give us what we need. Any other error while comparing a
+// block is our engine failing on a block Core accepted: a difference.
+export class NodeError extends Error {}
 
 // Everything Core reports about one block that we can work out too.
 //   raw      the block, hex
@@ -31,13 +35,14 @@ const sats = (btc) => Math.round(btc * 1e8);
 //   stats    getblockstats <hash> ["subsidy","totalfee"]
 //   filter   getblockfilter <hash>, or null if the node has no index
 //   headerAt height -> decoded header, for what the header rules look back at
-// Returns { compared, differences: [{ where, field, core, ours }], skipped: [rule labels] }.
+// Returns { compared, differences: [{ where, field, core, ours }],
+//   undecided: labels of rules we couldn't decide, missing: fields this Core version doesn't report }.
 export function compareBlock(k, { raw, core, stats = null, filter = null, headerAt }) {
   const { codec, headers, blocks, script } = k;
-  const differences = [], skipped = [];
+  const differences = [], undecided = [], missing = new Set();
   let compared = 0;
   const same = (where, field, theirs, ours) => {
-    if (theirs === undefined) return; // this Core version doesn't report it
+    if (theirs === undefined) { missing.add(field); return; }
     compared++;
     if (theirs !== ours) differences.push({ where, field, core: theirs, ours });
   };
@@ -48,7 +53,7 @@ export function compareBlock(k, { raw, core, stats = null, filter = null, header
   same('block', 'bytes', raw, codec.encodeHex('Block', block));
   same('block', 'hash', core.hash, codec.blockHash(header));
   same('block', 'version', core.version, header.version);
-  same('block', 'previousblockhash', core.previousblockhash, header.prevBlockHash);
+  if (height > 0) same('block', 'previousblockhash', core.previousblockhash, header.prevBlockHash);
   same('block', 'merkleroot', core.merkleroot, codec.merkleRoot(txids));
   same('block', 'time', core.time, header.time);
   same('block', 'nonce', core.nonce, header.nonce);
@@ -68,7 +73,7 @@ export function compareBlock(k, { raw, core, stats = null, filter = null, header
     if (!tx) return;
     same(where, 'txid', theirs.txid, txids[i]);
     same(where, 'hash', theirs.hash, codec.wtxid(tx));
-    same(where, 'version', theirs.version, tx.version >>> 0);
+    same(where, 'version', theirs.version === undefined ? undefined : theirs.version >>> 0, tx.version >>> 0); // signed before Core 28
     same(where, 'locktime', theirs.locktime, tx.lockTime);
     same(where, 'size', theirs.size, codec.txSize(tx));
     same(where, 'vsize', theirs.vsize, codec.txVsize(tx));
@@ -86,7 +91,7 @@ export function compareBlock(k, { raw, core, stats = null, filter = null, header
       same(at, 'txid', vin.txid, input.prevout.txid);
       same(at, 'vout', vin.vout, input.prevout.vout);
       const { prevout } = vin;
-      if (!prevout) throw new Error(`no undo data for block ${height}`);
+      if (!prevout) throw new NodeError(`no spent coins for block ${height}: it was pruned, or this Core is older than 23`);
       const output = { value: sats(prevout.value), scriptPubKey: prevout.scriptPubKey.hex };
       spent += output.value;
       prevoutScripts.push(output.scriptPubKey);
@@ -103,12 +108,19 @@ export function compareBlock(k, { raw, core, stats = null, filter = null, header
     if (i > 0) same(where, 'fee', sats(theirs.fee), spent - tx.outputs.reduce((s, o) => s + o.value, 0));
   });
 
-  // Core accepted the block, so every rule must be true, or null if we can't decide it
+  // Core accepted the block, so every rule must be true. null means that it doesn't
+  // apply here (not active yet, or nothing to check), or that we can't decide it.
+  const applies = ({ rule, label }) => {
+    const { activationParam } = ruleById(k).get(rule) ?? {};
+    if (activationParam && height < k.params[activationParam]) return false;
+    if (label === 'timewarp') return !!k.params.timewarpFix;
+    return label !== 'witness-commitment'; // null only for a block without one
+  };
   const rules = (part, { results }) => {
     for (const r of results) {
-      compared++;
+      if (r.ok !== null) compared++;
+      else if (applies(r)) undecided.push(r.label);
       if (r.ok === false) differences.push({ where: part, field: r.label, core: 'accepted', ours: r.error });
-      else if (r.ok === null) skipped.push(r.label);
     }
   };
   if (height > 0) { // Core doesn't check the genesis block either
@@ -119,30 +131,45 @@ export function compareBlock(k, { raw, core, stats = null, filter = null, header
     const context = blocks.validateBlockContext(block, { height, utxo, mtp: headers.medianTimePast(before) });
     rules('context rules', context);
     same('block', 'totalfee', stats?.totalfee, context.spending.fees);
+    same('block', 'subsidy', stats?.subsidy, blocks.subsidy(height));
   }
-  same('block', 'subsidy', stats?.subsidy, blocks.subsidy(height));
   if (filter) {
     const fc = new GcsFilter();
     same('block', 'filter', filter.filter, bytesToHex(fc.encode(fc.keyFor(core.hash), fc.basicItems(block, prevoutScripts))));
   }
-  return { compared, differences, skipped };
+  return { compared, differences, undecided, missing: [...missing] };
+}
+
+const ruleMaps = new WeakMap(); // kernel -> its rules by @id
+function ruleById(k) {
+  if (!ruleMaps.has(k)) {
+    ruleMaps.set(k, new Map([...k.schemas.validate['@graph'].filter((n) => n['@type'] === 'RuleSet').flatMap((s) => s.rules ?? [])].map((r) => [r['@id'], r])));
+  }
+  return ruleMaps.get(k);
 }
 
 // A JSON-RPC client for the few read-only calls we need, many at a time.
-export function rpcClient({ address, auth }) {
+export function rpcClient({ address, auth, timeout = 120000 }) {
   // a new connection each time: checking a full block can take longer than Core keeps an idle one open
   const post = (body) => new Promise((resolve, reject) => {
     const req = http.request(`http://${address}/`, { method: 'POST', auth, agent: false, headers: { 'content-type': 'application/json' } }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
-      res.on('error', reject);
+      res.on('error', (e) => reject(new NodeError(`${address}: ${e.message}`)));
       res.on('end', () => {
-        if (res.statusCode === 401) reject(new Error(`${address}: wrong cookie or password`));
-        else if (res.statusCode !== 200) reject(new Error(`${address}: HTTP ${res.statusCode}`));
-        else resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        const text = Buffer.concat(chunks).toString('utf8');
+        const start = text.slice(0, 100).replace(/\s+/g, ' ');
+        if (res.statusCode === 401) { reject(new NodeError(`${address}: wrong cookie or password`)); return; }
+        if (res.statusCode !== 200) { reject(new NodeError(`${address}: HTTP ${res.statusCode} ${start}`)); return; }
+        try {
+          const replies = JSON.parse(text);
+          if (!Array.isArray(replies)) throw new Error('not a list');
+          resolve(replies);
+        } catch { reject(new NodeError(`${address}: not a Bitcoin Core reply: ${start}`)); }
       });
     });
-    req.on('error', (e) => reject(new Error(`${address}: ${e.message}`)));
+    req.setTimeout(timeout, () => req.destroy(new Error(`no answer for ${timeout / 1000} s`)));
+    req.on('error', (e) => reject(new NodeError(`${address}: ${e.message}`)));
     req.end(body);
   });
   const batch = async (calls) => {
@@ -150,7 +177,8 @@ export function rpcClient({ address, auth }) {
     const out = new Array(calls.length);
     for (const r of res) out[r.id] = r;
     return out.map((r, i) => {
-      if (r.error) throw Object.assign(new Error(`${calls[i][0]}: ${r.error.message}`), { code: r.error.code });
+      if (!r) throw new NodeError(`${calls[i][0]}: no reply`);
+      if (r.error) throw new NodeError(`${calls[i][0]}: ${r.error.message}`);
       return r.result;
     });
   };
@@ -162,11 +190,15 @@ export async function compareChain(k, rpc, heights, onBlock = () => {}) {
   const known = new Map(); // height -> decoded header
   const { interval } = k.headers;
   const loadHeaders = async (height) => {
-    // as far back as the difficulty rule may look: the period of the block before, and 11 for the median time
-    const from = Math.max(0, Math.min(height - 11, Math.floor((height - 1) / interval) * interval));
-    for (const h of known.keys()) if (h < from) known.delete(h);
-    const need = [];
-    for (let h = from; h < height; h++) if (!known.has(h)) need.push(h);
+    // 11 back for the median time, and the first block of the period the block before is in, for a new
+    // difficulty and BIP 54; the rest of that period too where there are minimum-difficulty blocks
+    const wanted = new Set();
+    const first = Math.floor((height - 1) / interval) * interval;
+    const from = k.params.allowMinDifficultyBlocks ? Math.min(height - 11, first) : height - 11;
+    for (let h = Math.max(0, from); h < height; h++) wanted.add(h);
+    if (height > 0) wanted.add(first);
+    for (const h of known.keys()) if (!wanted.has(h)) known.delete(h);
+    const need = [...wanted].filter((h) => !known.has(h));
     for (let i = 0; i < need.length; i += 500) {
       const part = need.slice(i, i + 500);
       const hashes = await rpc.batch(part.map((h) => ['getblockhash', h]));
@@ -175,31 +207,56 @@ export async function compareChain(k, rpc, heights, onBlock = () => {}) {
     }
   };
   let hasFilters = true;
-  const totals = { blocks: 0, transactions: 0, compared: 0, differences: 0, skipped: {} };
+  const totals = { blocks: 0, transactions: 0, compared: 0, differences: 0, undecided: {}, missing: new Set(), filters: 0 };
+  const failed = (e) => { // our engine threw
+    if (e instanceof NodeError) throw e;
+    return { compared: 0, differences: [{ where: 'block', field: 'our engine', core: 'accepted', ours: `threw: ${e.message}` }], undecided: [], missing: [] };
+  };
   for (const height of heights) {
-    await loadHeaders(height);
-    const hash = await rpc.call('getblockhash', height);
-    // undo data doesn't exist for the genesis block, nor its statistics
-    const [raw, core, stats] = await rpc.batch([['getblock', hash, 0], ['getblock', hash, 3],
-      ...(height > 0 ? [['getblockstats', hash, ['subsidy', 'totalfee']]] : [])]);
+    let hash, raw, core, stats, result = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { await loadHeaders(height); } catch (e) { result = failed(e); }
+      hash = await rpc.call('getblockhash', height);
+      // there are no statistics for the genesis block, which has no undo data
+      [raw, core, stats] = await rpc.batch([['getblock', hash, 0], ['getblock', hash, 3],
+        ...(height > 0 ? [['getblockstats', hash, ['subsidy', 'totalfee']]] : [])]);
+      // the node's chain may have changed since we read the headers: read them again
+      if (result || height === 0 || k.codec.blockHash(known.get(height - 1)) === core.previousblockhash) break;
+      known.clear();
+    }
     const filter = hasFilters ? await rpc.call('getblockfilter', hash).catch((e) => {
-      if (e.code === undefined) throw e;
-      hasFilters = false; // no -blockfilterindex
+      if (/not enabled/.test(e.message)) hasFilters = false; // no -blockfilterindex
+      else if (!/index/.test(e.message)) throw e; // otherwise still being built
       return null;
     }) : null;
-    const result = compareBlock(k, { raw, core, stats, filter, headerAt: (h) => known.get(h) ?? null });
+    if (!result) {
+      try { result = compareBlock(k, { raw, core, stats, filter, headerAt: (h) => known.get(h) ?? null }); } catch (e) { result = failed(e); }
+    }
     totals.blocks++;
     totals.transactions += core.nTx;
     totals.compared += result.compared;
     totals.differences += result.differences.length;
-    for (const label of result.skipped) totals.skipped[label] = (totals.skipped[label] ?? 0) + 1;
+    if (filter) totals.filters++;
+    for (const label of result.undecided) totals.undecided[label] = (totals.undecided[label] ?? 0) + 1;
+    for (const field of result.missing) totals.missing.add(field);
     onBlock({ height, hash, nTx: core.nTx, ...result });
   }
-  return { ...totals, filters: hasFilters };
+  return totals;
 }
 
+const OPTIONS = ['network', 'rpc', 'cookie', 'from', 'to', 'last', 'sample', 'kernel'];
+
 async function main(args) {
-  const opt = (name, fallback = null) => { const i = args.indexOf(`--${name}`); return i < 0 ? fallback : args[i + 1]; };
+  const given = new Map();
+  for (let i = 0; i < args.length; i += 2) {
+    const name = args[i].replace(/^--/, '');
+    if (!args[i].startsWith('--') || !OPTIONS.includes(name)) throw new Error(`unknown option ${args[i]} (there are: ${OPTIONS.map((o) => `--${o}`).join(' ')})`);
+    if (args[i + 1] === undefined) throw new Error(`--${name} needs a value`);
+    given.set(name, args[i + 1]);
+  }
+  if (['from', 'last', 'sample'].filter((o) => given.has(o)).length > 1) throw new Error('give only one of --from, --last and --sample');
+  if (given.has('to') && given.has('sample')) throw new Error('--to does not go with --sample');
+  const opt = (name, fallback = null) => given.get(name) ?? fallback;
   const number = (name, fallback) => {
     const v = Number(opt(name, fallback));
     if (!Number.isInteger(v) || v < 0) throw new Error(`--${name} needs a whole number`);
@@ -221,7 +278,8 @@ async function main(args) {
     const n = Math.min(number('sample'), tip + 1);
     heights = [...new Set(Array.from({ length: n }, (_, i) => (n === 1 ? tip : Math.round(i * tip / (n - 1)))))];
   } else {
-    const to = Math.min(number('to', tip), tip);
+    const to = number('to', tip);
+    if (to > tip) throw new Error(`the node's tip is ${tip}`);
     const from = opt('from') != null ? number('from') : Math.max(0, to - number('last', 10) + 1);
     heights = Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
   }
@@ -229,14 +287,17 @@ async function main(args) {
 
   const short = (v) => { const s = String(v); return s.length > 80 ? `${s.slice(0, 77)}…` : s; };
   const t = await compareChain(k, rpc, heights, (b) => {
-    console.log(`${b.height} ${b.hash} ${b.nTx} tx: ${b.differences.length ? `${b.differences.length} DIFFERENT` : `${b.compared} the same`}`);
+    console.log(`${b.height} ${b.hash} ${b.nTx} tx: ${b.differences.length ? `${b.differences.length} DIFFERENT` : `${b.compared} the same`}${b.undecided.length ? `, UNDECIDED: ${b.undecided.join(', ')}` : ''}`);
     for (const d of b.differences.slice(0, 20)) console.log(`  ${d.where}, ${d.field}: Core ${short(d.core)}, ours ${short(d.ours)}`);
   });
-  console.log(`\n${t.blocks} blocks, ${t.transactions} transactions, ${t.compared} comparisons, ${t.differences} differences${t.filters ? '' : ' (no block filter index on this node)'}`);
-  for (const [label, n] of Object.entries(t.skipped)) console.log(`  no verdict from us: ${label}, in ${n} blocks`);
+  console.log(`\n${t.blocks} blocks, ${t.transactions} transactions, ${t.compared} comparisons, ${t.differences} differences`);
+  for (const [label, n] of Object.entries(t.undecided)) console.log(`  we couldn't decide: ${label}, in ${n} blocks`);
+  if (t.missing.size) console.log(`  not reported by this Core version, so not compared: ${[...t.missing].join(', ')}`);
+  if (t.filters < t.blocks) console.log(`  block filters compared in ${t.filters} of ${t.blocks} blocks (they need -blockfilterindex)`);
   return t.differences ? 1 : 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.stdout.on('error', () => process.exit(2)); // e.g. piped to head
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => { console.error(e.message); process.exitCode = 2; });
 }
