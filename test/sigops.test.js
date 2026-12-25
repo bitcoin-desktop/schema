@@ -11,10 +11,10 @@ const k = createKernel({ core: await load('schema/core.jsonld'), proof: await lo
 
 const header = { version: 4, prevBlockHash: '00'.repeat(32), merkleRoot: '00'.repeat(32), time: 0, bits: 0x207fffff, nonce: 0 };
 const coinbase = { version: 2, inputs: [{ prevout: { txid: '00'.repeat(32), vout: 0xffffffff }, scriptSig: '5151', sequence: 0xffffffff }], outputs: [{ value: 0, scriptPubKey: '51' }], lockTime: 0 };
-function judge(v, drop = 0) {
+function judge(v, drop = 0, cb = coinbase) {
   const txs = v.txs.map((h) => k.codec.decode('Transaction', h)), inputs = txs.flatMap((t) => t.inputs);
   const utxo = new Map(inputs.map((i, n) => [`${i.prevout.txid}:${i.prevout.vout}`, { outpoint: i.prevout, height: 1, coinbase: false, output: { value: 5000000000, scriptPubKey: v.spent[n] } }]).slice(drop));
-  const { results } = k.blocks.validateBlockContext({ header, transactions: [coinbase, ...txs] }, { height: 200, utxo, mtp: 0 });
+  const { results } = k.blocks.validateBlockContext({ header, transactions: [cb, ...txs] }, { height: 200, utxo, mtp: 0 });
   return Object.fromEntries(results.map((r) => [r.rule, r]));
 }
 
@@ -37,13 +37,18 @@ test('with an input unresolved: skipped under the limit, refused when the rest i
   assert.equal(judge(over, 1)['btc:rule-blockctx-sigops'].ok, false);
 });
 
+test('legacy sigops share the limit with the rest', () => {
+  const one = { ...coinbase, outputs: [{ value: 0, scriptPubKey: 'ac' }] }; // a CHECKSIG in an output: cost 4
+  for (const v of vectors.filter((x) => x.cost === 80000)) assert.equal(judge(v, 0, one)['btc:rule-blockctx-sigops'].ok, false, v.name);
+});
+
 test('what a spend adds', () => {
   const cost = (...a) => k.blocks.spentSigOpCost(...a), h20 = 'ab'.repeat(20), h32 = 'ab'.repeat(32), p2sh = `a914${h20}87`;
   assert.equal(cost(`0014${h20}`, '', ['', '']), 1);                    // P2WPKH
   assert.equal(cost(p2sh, `160014${h20}`, ['', '']), 1);                // P2SH-P2WPKH
   assert.equal(cost(`0020${h32}`, '', ['', '52ae']), 2);                // P2WSH, OP_2 CHECKMULTISIG
   assert.equal(cost(`0020${h32}`, '', []), 0);
-  assert.equal(cost(`5120${h32}`, '', ['ac'.repeat(9), 'c0' + h32]), 0); // taproot
+  assert.equal(cost(`5120${h32}`, '', ['ac'.repeat(9)]), 0);           // taproot
   assert.equal(cost(p2sh, '02' + '52ae'), 8);                           // P2SH, OP_2 CHECKMULTISIG
   assert.equal(cost(p2sh, '01' + 'ae'), 80);                            // no count before it: 20
   assert.equal(cost(p2sh, '01ac' + '51'), 0);                           // the last push is OP_1: no script
