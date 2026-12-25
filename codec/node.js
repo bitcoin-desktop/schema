@@ -113,7 +113,7 @@ export class EsploraSource {
 }
 
 export class LightNode {
-  constructor({ codec, headerEngine, spvEngine = null, storage, sources, checkpoint, batchSize = 200, reorgDepth = 100 }) {
+  constructor({ codec, headerEngine, spvEngine = null, storage, sources, checkpoint, batchSize = 200, reorgDepth = 100, sourceTimeout = 60000 }) {
     this.codec = codec;
     this.engine = headerEngine;
     this.spv = spvEngine;
@@ -122,11 +122,12 @@ export class LightNode {
     this.checkpoint = checkpoint; // {height, hash, rawHeader}
     this.batchSize = batchSize;
     this.reorgDepth = reorgDepth; // max walk-back: deeper disagreement = refuse loudly
+    this.sourceTimeout = sourceTimeout; // ms syncP2p waits for one answer
     this.cache = new Map(); // height -> decoded header (current epoch + tail)
     this.divergence = null;
   }
 
-  static fromSchemas(codec, chainSchema, validateSchema, network, { storage, sources, batchSize, reorgDepth } = {}) {
+  static fromSchemas(codec, chainSchema, validateSchema, network, { storage, sources, batchSize, reorgDepth, sourceTimeout } = {}) {
     const engine = HeaderEngine.fromSchemas(codec, chainSchema, validateSchema, network);
     const spv = SpvEngine.fromSchemas(codec, validateSchema);
     const checkpoint = chainSchema['@graph'].find(
@@ -135,7 +136,7 @@ export class LightNode {
     return new LightNode({
       codec, headerEngine: engine, spvEngine: spv,
       storage: storage ?? new MemoryStorage(), sources: sources ?? [],
-      checkpoint, batchSize, reorgDepth,
+      checkpoint, batchSize, reorgDepth, sourceTimeout,
     });
   }
 
@@ -149,6 +150,7 @@ export class LightNode {
       }
       meta = {
         startHeight: this.checkpoint.height,
+        anchorHeight: this.checkpoint.height, // chainWork counts from here; a newer schema may ship a later checkpoint
         tipHeight: this.checkpoint.height,
         tipHash: hash,
         chainWork: this.engine.work(header).toString(16), // work since checkpoint
@@ -166,7 +168,10 @@ export class LightNode {
     return meta;
   }
 
+  // Our header at a height, or null above our tip: after a reorg to a shorter,
+  // heavier branch the storage may still hold old headers there.
   async headerAt(height) {
+    if (height > this.meta.tipHeight) return null;
     if (this.cache.has(height)) return this.cache.get(height);
     const hex = await this.storage.get(`h:${height}`);
     if (!hex) return null;
@@ -217,13 +222,11 @@ export class LightNode {
       this.cache.set(height, header);
       work += this.engine.work(header);
     }
-    this.meta = {
-      ...this.meta,
+    await this.#saveMeta({
       tipHeight: startHeight + headers.length - 1,
       tipHash: rows.at(-1).hash,
       chainWork: work.toString(16),
-    };
-    await this.storage.set('meta', this.meta);
+    });
     // bound the cache: keep the current epoch + tail
     const keep = Math.floor(this.meta.tipHeight / this.engine.interval) * this.engine.interval - 11;
     for (const h of this.cache.keys()) if (h < Math.min(keep, this.meta.tipHeight - 2048)) this.cache.delete(h);
@@ -303,11 +306,20 @@ export class LightNode {
     return work;
   }
 
-  // The lowest height a reorg may fork from: reorgDepth back, and never
-  // before the checkpoint, which is trusted and where chainWork starts.
+  // Saved first: if that fails, what we use still matches what is stored.
+  async #saveMeta(changes) {
+    const meta = { ...this.meta, ...changes };
+    await this.storage.set('meta', meta);
+    this.meta = meta;
+  }
+
+  // The lowest height a reorg may fork from: reorgDepth back, and never before
+  // the checkpoint this chain was started from, which is trusted and where
+  // chainWork starts. (Stores from before anchorHeight: startHeight is as many
+  // headers earlier as the checkpoint has context.)
   #reorgFloor() {
-    const { tipHeight } = this.meta;
-    return Math.min(tipHeight, Math.max(this.checkpoint.height, tipHeight - this.reorgDepth));
+    const { tipHeight, startHeight, anchorHeight = startHeight + (this.checkpoint.contextHeaders?.length ?? 0) } = this.meta;
+    return Math.min(tipHeight, Math.max(anchorHeight, tipHeight - this.reorgDepth));
   }
 
   // Check a branch on top of our header at `fork`; throws, changing nothing,
@@ -335,19 +347,17 @@ export class LightNode {
   }
 
   // Rewind to `fork` and append a validated, heavier branch through the
-  // normal path (heights above the new tip may keep stale storage rows;
-  // every read is bounded by meta.tipHeight). `oldWork`: ours above the fork.
+  // normal path. `oldWork`: ours above the fork. If storage fails halfway we
+  // are left at the fork, and the next sync goes on from there.
   async #switchTo(candidate, fork, oldWork) {
     const work = BigInt('0x' + this.meta.chainWork) - oldWork;
-    for (let h = fork + 1; h <= this.meta.tipHeight; h++) this.cache.delete(h);
-    const forkHeader = await this.headerAt(fork);
-    this.meta = {
-      ...this.meta,
+    const { tipHeight } = this.meta;
+    await this.#saveMeta({
       tipHeight: fork,
-      tipHash: this.codec.blockHash(forkHeader),
+      tipHash: this.codec.blockHash(await this.headerAt(fork)),
       chainWork: work.toString(16),
-    };
-    await this.storage.set('meta', this.meta);
+    });
+    for (let h = fork + 1; h <= tipHeight; h++) this.cache.delete(h);
     await this.#appendBatch(candidate, fork + 1);
   }
 
@@ -372,12 +382,23 @@ export class LightNode {
   // 2,000 headers per message — full IBD becomes practical in a browser.
   // A source answers headersAfter(hash, locator) with the headers after
   // `hash`, or after the first hash of `locator` it knows (newest first,
-  // starting with `hash`); one that ignores `locator` works too.
+  // starting with `hash`), or [] if there are none. If it sets `usesLocator`,
+  // [] is taken to mean nothing newer. One that looks only at `hash` works
+  // too: it's asked again from further back.
   // Calls run one at a time: a poll and an announcement may overlap.
   syncP2p(source, opts = {}) {
     const run = (this.syncing ?? Promise.resolve()).then(() => this.#syncP2p(source, opts));
     this.syncing = run.catch(() => {});
     return run;
+  }
+
+  // One request to a source. It may not hold up later calls for ever.
+  #ask(source, hash, locator) {
+    let timer;
+    const late = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${source.base}: no answer within ${this.sourceTimeout} ms`)), this.sourceTimeout);
+    });
+    return Promise.race([source.headersAfter(hash, locator), late]).finally(() => clearTimeout(timer));
   }
 
   async #syncP2p(source, { onProgress = null, maxBatches = Infinity } = {}) {
@@ -408,23 +429,27 @@ export class LightNode {
   async #nextBatch(source) {
     const locator = await this.#locator();
     const floor = this.#reorgFloor();
+    let foreign = false; // the source has headers, but none that connect to ours
     for (let i = 0; i < locator.length; i++) {
-      let hexes = await source.headersAfter(locator[i], locator.slice(i));
-      if (!hexes.length) return 0;
+      let hexes = await this.#ask(source, locator[i], locator.slice(i));
+      if (!hexes.length) {
+        if (source.usesLocator) return 0;
+        continue; // nothing newer, or it doesn't know this hash: an older one tells
+      }
       let count = hexes.length;
       const { prevBlockHash } = this.codec.decode('BlockHeader', hexes[0]);
       let fork = this.meta.tipHeight;
       while (fork >= floor && this.codec.blockHash(await this.headerAt(fork)) !== prevBlockHash) fork--;
       // doesn't connect: our tip was reorged away and the source only looked
       // at the first hash, so ask again from further back
-      if (fork < floor) continue;
+      if (fork < floor) { foreign = true; continue; }
 
       // leave out what we already have; if that's the whole batch, go on from there
       for (;;) {
         while (hexes.length && fork < this.meta.tipHeight && hexes[0] === await this.storage.get(`h:${fork + 1}`)) { hexes = hexes.slice(1); fork++; }
         if (hexes.length) break;
         const hash = this.codec.blockHash(await this.headerAt(fork));
-        hexes = await source.headersAfter(hash, [hash]);
+        hexes = await this.#ask(source, hash, [hash]);
         if (!hexes.length || this.codec.decode('BlockHeader', hexes[0]).prevBlockHash !== hash) return 0;
         count = hexes.length;
       }
@@ -434,6 +459,7 @@ export class LightNode {
       }
       return this.#followBranch(source, hexes, fork);
     }
+    if (!foreign) return 0;
     throw new Error(`header ${this.meta.tipHeight + 1} rejected: bad-prevblk — ${source.base} disagrees beyond reorg depth ${this.reorgDepth}`);
   }
 
@@ -451,7 +477,7 @@ export class LightNode {
         return last;
       }
       const tip = this.codec.blockHash(this.codec.decode('BlockHeader', candidate.at(-1)));
-      const more = await source.headersAfter(tip, [tip]);
+      const more = await this.#ask(source, tip, [tip]);
       if (!more.length || this.codec.decode('BlockHeader', more[0]).prevBlockHash !== tip) return 0;
       candidate = [...candidate, ...more];
       last = more.length;
@@ -465,6 +491,7 @@ export class LightNode {
     const { proofHex, blockHeight } = await this.sources[sourceIdx].merkleProof(txid);
     if (blockHeight == null) return { ok: false, error: 'unconfirmed' };
     const stored = await this.headerAt(blockHeight);
+    if (blockHeight > this.meta.tipHeight) return { ok: null, reason: `height ${blockHeight} is above our tip ${this.meta.tipHeight}` };
     if (!stored) return { ok: null, reason: `height ${blockHeight} predates checkpoint ${this.checkpoint.height}` };
     const mb = this.codec.decode('MerkleBlock', proofHex);
     if (this.codec.blockHash(mb.header) !== this.codec.blockHash(stored)) {
@@ -488,6 +515,7 @@ export class BridgeSource {
     this.codec = codec;
     this.engine = p2pEngine;
     this.base = url;
+    this.usesLocator = true;
   }
 
   async #ensure() {

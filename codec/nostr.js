@@ -38,6 +38,7 @@ export class NostrSource {
     this.verifySig = verifySig;
     this.timeoutMs = timeoutMs;
     this.base = `nostr://${network}`;
+    this.usesLocator = true;
     this.lastEvent = null; // newest accepted event, for callers that care
   }
 
