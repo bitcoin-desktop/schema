@@ -1,0 +1,19 @@
+{
+ "comment": "Basic filters of blocks with OP_1 and the 3-byte pushes 000000, 000001, ... as their scripts, built by an offline Bitcoin Core regtest node (getblockfilter). Only the hash of each filter is kept.",
+ "vectors": [
+  {
+   "items": 65535,
+   "blockHash": "53ad29ededd8b4a44989db2704c5102dd26dc2763091d1502043f503dc503ef4",
+   "filterBytes": 172465,
+   "filterStart": "fdffffbeb0",
+   "filterHash": "bddd9a05c3f3b3d86d358a90ec3507f0119304c81e0889cac917a62dada38d36"
+  },
+  {
+   "items": 65536,
+   "blockHash": "2b080f6a3f18cca99884093a8c1f7c64a3ad285ea62bc400d2bdf050aa1864bd",
+   "filterBytes": 172477,
+   "filterStart": "fe00000100",
+   "filterHash": "a7cc7a9a560dc01b09a79605307f211fdd0149b9192f5868bcc0ba6f9b1e76fe"
+  }
+ ]
+}

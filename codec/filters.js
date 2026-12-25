@@ -5,6 +5,7 @@
 // the client checks the block itself.
 
 import { dsha256, bytesToHex, hexToBytes, reverseHex } from './hash.js';
+import { compactSize } from './interpreter.js';
 
 const M64 = (1n << 64n) - 1n;
 const rotl = (x, b) => ((x << b) | (x >> (64n - b))) & M64;
@@ -104,17 +105,23 @@ export class GcsFilter {
     }
     // serialized filter: CompactSize N followed by the bitstream
     const body = w.out();
-    const nPrefix = n < 0xfd ? Uint8Array.of(n)
-      : Uint8Array.of(0xfd, n & 0xff, n >> 8);
+    const nPrefix = compactSize(n);
     const out = new Uint8Array(nPrefix.length + body.length);
     out.set(nPrefix); out.set(body, nPrefix.length);
     return out;
   }
 
+  // The item count at the start of a filter (a CompactSize), and where the bitstream begins.
+  #readCount(filterBytes) {
+    const size = { 0xfd: 2, 0xfe: 4, 0xff: 8 }[filterBytes[0]] ?? 0;
+    if (filterBytes.length < 1 + size) throw new Error('filter too short');
+    let n = size ? 0 : filterBytes[0];
+    for (let i = size; i >= 1; i--) n = n * 256 + filterBytes[i];
+    return { n, offset: 1 + size };
+  }
+
   #decodeValues(filterBytes) {
-    let n, offset;
-    if (filterBytes[0] < 0xfd) { n = filterBytes[0]; offset = 1; }
-    else { n = filterBytes[1] | (filterBytes[2] << 8); offset = 3; }
+    const { n, offset } = this.#readCount(filterBytes);
     const r = new BitReader(filterBytes.subarray(offset));
     const values = [];
     let prev = 0n;
@@ -129,9 +136,7 @@ export class GcsFilter {
 
   // Does the filter (probably) contain any of the target items?
   matchAny(key, filterBytes, targets) {
-    let n, _;
-    if (filterBytes[0] < 0xfd) n = filterBytes[0];
-    else n = filterBytes[1] | (filterBytes[2] << 8);
+    const { n } = this.#readCount(filterBytes);
     const f = BigInt(n) * this.m;
     const wanted = new Set(targets.map((t) => this.#hashToRange(key, t, f).toString()));
     if (n === 0) return false;
