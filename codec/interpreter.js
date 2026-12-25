@@ -611,7 +611,7 @@ export class ScriptInterpreter {
         if (n < 0) fail('negative sequence');
         if (n & (1 << 31)) return; // disable flag: behaves as NOP
         const seq = ctx.tx.inputs[ctx.inIndex].sequence;
-        if (ctx.tx.version < 2) fail('csv pre-v2');
+        if ((ctx.tx.version >>> 0) < 2) fail('csv pre-v2');
         if (seq & 0x80000000) fail('sequence disable flag set');
         const typeMask = 1 << 22, valueMask = 0xffff;
         if ((n & typeMask) !== (seq & typeMask)) fail('sequence type mismatch');

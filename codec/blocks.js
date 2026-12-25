@@ -376,7 +376,7 @@ export class BlockEngine {
               else { valueUnresolved++; valuesOk = false; }
             }
             // BIP68 relative lock-time: only for v2 txs with the disable flag clear
-            if (tx.version >= 2 && (inp.sequence & SEQ_DISABLE) === 0) {
+            if ((tx.version >>> 0) >= 2 && (inp.sequence & SEQ_DISABLE) === 0) {
               const value = inp.sequence & SEQ_MASK;
               if (value > 0) {
                 if (inp.sequence & SEQ_TYPE) seqlockUnknown++;   // time-based: no per-coin MTP in this context

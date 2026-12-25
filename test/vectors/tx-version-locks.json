@@ -1,0 +1,245 @@
+{
+ "comment": "One spend per block, over transaction versions on both sides of 2 and of 0x80000000. \"accepted\" and \"reason\" are what an offline Bitcoin Core regtest node said (generateblock).",
+ "vectors": [
+  {
+   "name": "relative lock of 1 block, met",
+   "version": 0,
+   "accepted": true,
+   "reason": null,
+   "scriptPubKey": "51",
+   "coinHeight": 1,
+   "height": 126,
+   "tx": "0000000001f90344ddd9a16af4f07ed7af45a2e9aec7b443ae92f7bf6560bbaea78cb122b900000000000100000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "relative lock of 1 block, met",
+   "version": 1,
+   "accepted": true,
+   "reason": null,
+   "scriptPubKey": "51",
+   "coinHeight": 2,
+   "height": 127,
+   "tx": "010000000122ea6542f9b592e9cc0b8d6e02eeac9212efd6eda177ed157d9321680975d67800000000000100000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "relative lock of 1 block, met",
+   "version": 2,
+   "accepted": true,
+   "reason": null,
+   "scriptPubKey": "51",
+   "coinHeight": 3,
+   "height": 128,
+   "tx": "0200000001f48dfb2a3d2a228b53668af110ad35b5c618473d484b76348a4223e1805dd3e900000000000100000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "relative lock of 1 block, met",
+   "version": 2147483647,
+   "accepted": true,
+   "reason": null,
+   "scriptPubKey": "51",
+   "coinHeight": 4,
+   "height": 129,
+   "tx": "ffffff7f017bd80c08e8fc6544b462b88d700f45c186fc4a42f5232480328a6bc05d54bea200000000000100000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "relative lock of 1 block, met",
+   "version": 2147483648,
+   "accepted": true,
+   "reason": null,
+   "scriptPubKey": "51",
+   "coinHeight": 5,
+   "height": 130,
+   "tx": "000000800157d83cb0119d127b2d8b03f11c761f6d4d6c52f34a419d68a8a711b1a253460500000000000100000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "relative lock of 1 block, met",
+   "version": 4294967295,
+   "accepted": true,
+   "reason": null,
+   "scriptPubKey": "51",
+   "coinHeight": 6,
+   "height": 131,
+   "tx": "ffffffff01a2e79222674edbce536818cf97be3572d0ed49ba46e1802ec4b6b0143c9835b100000000000100000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "relative lock of 1000 blocks, not met",
+   "version": 0,
+   "accepted": true,
+   "reason": null,
+   "scriptPubKey": "51",
+   "coinHeight": 7,
+   "height": 132,
+   "tx": "0000000001902f707b25a42dbdd47f07d71c1c205c46994de87f29c26b1a0d87205fa29f340000000000e803000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "relative lock of 1000 blocks, not met",
+   "version": 1,
+   "accepted": true,
+   "reason": null,
+   "scriptPubKey": "51",
+   "coinHeight": 8,
+   "height": 133,
+   "tx": "01000000012ed7c6c31e4b5b830e99c3994e249e40c1d995e93a886047f3067617124ab51d0000000000e803000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "relative lock of 1000 blocks, not met",
+   "version": 2,
+   "accepted": false,
+   "reason": "bad-txns-nonfinal",
+   "scriptPubKey": "51",
+   "coinHeight": 9,
+   "height": 134,
+   "tx": "0200000001b8fce39e36a2c547b6dc0651f5ac58e414c15c4e6bf0f915f070e9165cc156520000000000e803000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "relative lock of 1000 blocks, not met",
+   "version": 2147483647,
+   "accepted": false,
+   "reason": "bad-txns-nonfinal",
+   "scriptPubKey": "51",
+   "coinHeight": 10,
+   "height": 134,
+   "tx": "ffffff7f01211ee1f2c44a320b38ebb4fc9eb96aae213f0435a701e16414c4f3b65f6d160b0000000000e803000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "relative lock of 1000 blocks, not met",
+   "version": 2147483648,
+   "accepted": false,
+   "reason": "bad-txns-nonfinal",
+   "scriptPubKey": "51",
+   "coinHeight": 11,
+   "height": 134,
+   "tx": "000000800108ce4c5ba6782193b39276bc5616e0468c4004b176e70e8dc4819e005b1fec100000000000e803000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "relative lock of 1000 blocks, not met",
+   "version": 4294967295,
+   "accepted": false,
+   "reason": "bad-txns-nonfinal",
+   "scriptPubKey": "51",
+   "coinHeight": 12,
+   "height": 134,
+   "tx": "ffffffff01edb6654d7cbe651bf354bdfb51b6cd40920e9adf65357f655d9f3d7b37d2637c0000000000e803000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "OP_CHECKSEQUENCEVERIFY for 1 block, met",
+   "version": 0,
+   "accepted": false,
+   "reason": "block-script-verify-flag-failed (Locktime requirement not satisfied)",
+   "scriptPubKey": "51b2",
+   "coinHeight": 13,
+   "height": 134,
+   "tx": "00000000010c2585395d195557d2e72658fbf03d85f3e6a12dba120362d1af5a1272cd882b00000000000100000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "OP_CHECKSEQUENCEVERIFY for 1 block, met",
+   "version": 1,
+   "accepted": false,
+   "reason": "block-script-verify-flag-failed (Locktime requirement not satisfied)",
+   "scriptPubKey": "51b2",
+   "coinHeight": 14,
+   "height": 134,
+   "tx": "01000000019f6b2e26ee50d7e69042c8f97b0bf5bf2438a838ba1275d3a6aeb6b22f215b2900000000000100000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "OP_CHECKSEQUENCEVERIFY for 1 block, met",
+   "version": 2,
+   "accepted": true,
+   "reason": null,
+   "scriptPubKey": "51b2",
+   "coinHeight": 15,
+   "height": 134,
+   "tx": "02000000019d5ac6d5eba8212f6e9c48b642d994aebd049c0b8d0d279be6f2aa3517e1042200000000000100000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "OP_CHECKSEQUENCEVERIFY for 1 block, met",
+   "version": 2147483647,
+   "accepted": true,
+   "reason": null,
+   "scriptPubKey": "51b2",
+   "coinHeight": 16,
+   "height": 135,
+   "tx": "ffffff7f011cafb23148a8eca16492f9118556d95a98f1c45f3796287a01753d1102c306c200000000000100000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "OP_CHECKSEQUENCEVERIFY for 1 block, met",
+   "version": 2147483648,
+   "accepted": true,
+   "reason": null,
+   "scriptPubKey": "51b2",
+   "coinHeight": 17,
+   "height": 136,
+   "tx": "00000080015f52c347b25ae24ca1293263531251f6f1ce3f0ee19c0bde3e869458353525b700000000000100000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "OP_CHECKSEQUENCEVERIFY for 1 block, met",
+   "version": 4294967295,
+   "accepted": true,
+   "reason": null,
+   "scriptPubKey": "51b2",
+   "coinHeight": 18,
+   "height": 137,
+   "tx": "ffffffff012564e2d9b169895fd7c6baf108caeb0a66ec3fdac34d9255d434dd4ff059bb1d00000000000100000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "OP_CHECKSEQUENCEVERIFY for 1 block, input without a lock",
+   "version": 0,
+   "accepted": false,
+   "reason": "block-script-verify-flag-failed (Locktime requirement not satisfied)",
+   "scriptPubKey": "51b2",
+   "coinHeight": 19,
+   "height": 138,
+   "tx": "0000000001ef24dd72809444874bc3b72048fd04d808cd761de8c737ca84848257bcc4ef4500000000000000000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "OP_CHECKSEQUENCEVERIFY for 1 block, input without a lock",
+   "version": 1,
+   "accepted": false,
+   "reason": "block-script-verify-flag-failed (Locktime requirement not satisfied)",
+   "scriptPubKey": "51b2",
+   "coinHeight": 20,
+   "height": 138,
+   "tx": "01000000017e0d3cd46babac11d39d773532e6c2839b7891e051435f6fd879e73b7f9c90e200000000000000000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "OP_CHECKSEQUENCEVERIFY for 1 block, input without a lock",
+   "version": 2,
+   "accepted": false,
+   "reason": "block-script-verify-flag-failed (Locktime requirement not satisfied)",
+   "scriptPubKey": "51b2",
+   "coinHeight": 21,
+   "height": 138,
+   "tx": "0200000001e13615ef6c680c93a27feebfb21a9b83638880eea929a1dc67fb2d542c96008800000000000000000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "OP_CHECKSEQUENCEVERIFY for 1 block, input without a lock",
+   "version": 2147483647,
+   "accepted": false,
+   "reason": "block-script-verify-flag-failed (Locktime requirement not satisfied)",
+   "scriptPubKey": "51b2",
+   "coinHeight": 22,
+   "height": 138,
+   "tx": "ffffff7f01e06cc535c6f3245f485d9e2bf87c0cd949d7e845d98acb688f3d2b88d2b1567600000000000000000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "OP_CHECKSEQUENCEVERIFY for 1 block, input without a lock",
+   "version": 2147483648,
+   "accepted": false,
+   "reason": "block-script-verify-flag-failed (Locktime requirement not satisfied)",
+   "scriptPubKey": "51b2",
+   "coinHeight": 23,
+   "height": 138,
+   "tx": "0000008001858a63d3441e322f075d506fdb1b2c5a71532175a7c4ebbd40633e630f00189600000000000000000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "OP_CHECKSEQUENCEVERIFY for 1 block, input without a lock",
+   "version": 4294967295,
+   "accepted": false,
+   "reason": "block-script-verify-flag-failed (Locktime requirement not satisfied)",
+   "scriptPubKey": "51b2",
+   "coinHeight": 24,
+   "height": 138,
+   "tx": "ffffffff01bb5a1b8fe2c6df26cf421ec61d4683974931c564ffbfcee9858975e1264049ba00000000000000000001e803000000000000220020000000000000000000000000000000000000000000000000000000000000000000000000"
+  }
+ ]
+}
