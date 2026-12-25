@@ -24,7 +24,9 @@ for (const v of (await load('test/vectors/pow-targets.json')).vectors) {
 }
 
 test('each network\'s own limit is allowed, and one step easier is not', () => {
-  for (const id of ['btc:mainnet', 'btc:testnet3', 'btc:testnet4', 'btc:signet', 'btc:regtest']) {
+  const ids = chain['@graph'].filter((n) => n.powLimit).map((n) => n['@id']);
+  assert.equal(ids.length, 5);
+  for (const id of ids) {
     const codec = bound(id), limit = BigInt('0x' + params(id).powLimit);
     const bits = HeaderEngine.fromSchemas(codec, chain, validate, id).compactFromTarget(limit);
     assert.equal(codec.targetFor(bits), codec.expandCompact(bits), id);
