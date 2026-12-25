@@ -62,7 +62,7 @@ const boolBytes = (b) => (b ? Uint8Array.of(1) : new Uint8Array(0));
 const eq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 // BIP 141 IsWitnessProgram: 4..42 bytes, OP_0 or OP_1..OP_16, then a single
 // direct push of exactly the rest. A PUSHDATA-encoded program is not a program.
-function witnessProgram(scriptHex) {
+export function witnessProgram(scriptHex) {
   const b = hexToBytes(scriptHex);
   if (b.length < 4 || b.length > 42) return null;
   if (b[0] !== 0x00 && (b[0] < 0x51 || b[0] > 0x60)) return null;

@@ -13,7 +13,7 @@
 
 import { dsha256, bytesToHex, hexToBytes } from './hash.js';
 import { ScriptEngine, isUnspendable, MAX_SCRIPT_SIZE } from './script.js';
-import { ScriptInterpreter } from './interpreter.js';
+import { ScriptInterpreter, witnessProgram } from './interpreter.js';
 
 const NULL_TXID = '0'.repeat(64);
 const keyOf = (prevout) => `${prevout.txid}:${prevout.vout}`;
@@ -64,10 +64,7 @@ export class BlockEngine {
       'btc:rule-block-weight': ({ block }) => this.blockWeight(block) <= params.maxBlockWeight,
       'btc:rule-block-sigops': ({ block }) => {
         if (!this.scriptEngine) return null;
-        const sigops = block.transactions.reduce((s, tx) =>
-          s + tx.inputs.reduce((a, i) => a + this.legacySigOps(i.scriptSig), 0)
-            + tx.outputs.reduce((a, o) => a + this.legacySigOps(o.scriptPubKey), 0), 0);
-        return 4 * sigops <= params.maxBlockSigopsCost;
+        return 4 * this.blockLegacySigOps(block) <= params.maxBlockSigopsCost;
       },
       'btc:rule-block-transactions': ({ block }) =>
         block.transactions.every((tx, i) => this.validateTransaction(tx, i === 0).ok),
@@ -102,6 +99,16 @@ export class BlockEngine {
       'btc:rule-blockctx-coinbase-maturity': ({ spending }) =>
         spending.premature.length > 0 ? false
           : spending.maturityUnknown > 0 ? null : true,
+      // the full sigop cost, as Core's ConnectBlock: too much among the inputs we
+      // can see is a definite failure; under the limit with some unseen skips
+      'btc:rule-blockctx-sigops': ({ block, height, spending }) => {
+        if (!this.scriptEngine) return null;
+        const flags = this.scriptFlags(height, this.codec.blockHash(block.header));
+        const cost = spending.resolvedInputs.reduce((s, { tx, inIndex, prevout }) =>
+          s + this.spentSigOpCost(prevout.scriptPubKey, tx.inputs[inIndex].scriptSig, tx.witness?.[inIndex], flags),
+        4 * this.blockLegacySigOps(block));
+        return cost > params.maxBlockSigopsCost ? false : spending.valueUnresolved > 0 ? null : true;
+      },
       // BIP68/112 relative lock-time: definite violations fail; height-based
       // locks on out-of-window coins and all time-based locks skip honestly
       'btc:rule-blockctx-sequence-locks': ({ spending }) =>
@@ -171,13 +178,43 @@ export class BlockEngine {
 
   // Legacy signature-operation count (Bitcoin Core's GetSigOpCount with
   // fAccurate=false): CHECKSIG(VERIFY) counts 1, CHECKMULTISIG(VERIFY) 20.
-  legacySigOps(scriptHex) {
-    let n = 0;
+  legacySigOps(scriptHex) { return this.#countSigOps(scriptHex, false); }
+
+  blockLegacySigOps(block) {
+    return block.transactions.reduce((s, tx) =>
+      s + tx.inputs.reduce((a, i) => a + this.legacySigOps(i.scriptSig), 0)
+        + tx.outputs.reduce((a, o) => a + this.legacySigOps(o.scriptPubKey), 0), 0);
+  }
+
+  // `accurate`: a CHECKMULTISIG straight after OP_1..OP_16 counts that many keys instead of 20.
+  #countSigOps(scriptHex, accurate) {
+    let n = 0, last = null;
     for (const op of this.scriptEngine.parse(scriptHex)) {
       if (op.name === 'OP_CHECKSIG' || op.name === 'OP_CHECKSIGVERIFY') n += 1;
-      else if (op.name === 'OP_CHECKMULTISIG' || op.name === 'OP_CHECKMULTISIGVERIFY') n += 20;
+      else if (op.name === 'OP_CHECKMULTISIG' || op.name === 'OP_CHECKMULTISIGVERIFY') {
+        n += accurate && last >= 0x51 && last <= 0x60 ? last - 0x50 : 20;
+      }
+      last = op.code;
     }
     return n;
+  }
+
+  // What spending `scriptPubKey` adds to the block's sigop cost, on top of the legacy count: a P2SH
+  // redeem script's sigops times 4, and a v0 witness program's times 1 (Core's GetP2SHSigOpCount and
+  // CountWitnessSigOps). Taproot adds nothing: tapscript has its own budget.
+  spentSigOpCost(scriptPubKey, scriptSig, witness = [], flags = new Set(['P2SH', 'WITNESS'])) {
+    let program = witnessProgram(scriptPubKey), cost = 0;
+    if (flags.has('P2SH') && /^a914[0-9a-f]{40}87$/.test(scriptPubKey)) {
+      const pushes = this.scriptEngine.parse(scriptSig);
+      if (pushes.some((op) => op.error || op.code > 0x60)) return 0;
+      const redeem = pushes.at(-1)?.data ?? ''; // OP_0 and OP_1..OP_16 leave no script to count
+      cost = 4 * this.#countSigOps(redeem, true);
+      program = witnessProgram(redeem);
+    }
+    if (!flags.has('WITNESS') || program?.version !== 0) return cost;
+    if (program.program.length === 40) return cost + 1; // P2WPKH
+    if (program.program.length === 64 && witness.length) return cost + this.#countSigOps(witness.at(-1), true); // P2WSH
+    return cost;
   }
 
   // ---- consensus arithmetic ----

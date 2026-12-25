@@ -331,6 +331,14 @@
           "check": "commitment(coinbase) == dsha256(witnessMerkleRoot(block) || witnessReserved)"
         },
         {
+          "@id": "btc:rule-blockctx-sigops",
+          "@type": "ValidationRule",
+          "label": "sigop-cost",
+          "errorCode": "bad-blk-sigops",
+          "comment": "The block's full signature-operation cost may not exceed params.maxBlockSigopsCost: legacy sigops times 4 (all scriptSigs and scriptPubKeys), sigops in spent P2SH redeem scripts times 4, and in v0 witness programs times 1 (P2WPKH 1, P2WSH its script). In the last two, CHECKMULTISIG after OP_1..OP_16 counts that many keys instead of 20. Fails on what the resolved inputs prove; skips when some inputs can't be resolved.",
+          "check": "4 * legacySigOps(block) + sum(map(resolvedInputs, spentSigOpCost)) <= params.maxBlockSigopsCost"
+        },
+        {
           "@id": "btc:rule-blockctx-scripts",
           "@type": "ValidationRule",
           "label": "scripts",

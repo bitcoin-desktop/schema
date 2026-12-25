@@ -30,7 +30,7 @@ const medianOf = (times) => {
 test('schema wiring: three rulesets load with bound checks', () => {
   assert.equal(engine.ruleSets.transaction.rules.length, 7);
   assert.equal(engine.ruleSets.block.rules.length, 7);
-  assert.equal(engine.ruleSets.blockContext.rules.length, 9);
+  assert.equal(engine.ruleSets.blockContext.rules.length, 10);
   for (const [set, checks] of [
     [engine.ruleSets.transaction, engine.txChecks],
     [engine.ruleSets.block, engine.blockChecks],
