@@ -24,6 +24,7 @@ const limits = scriptSchema['@graph'].find((n) => n['@id'] === 'btc:scriptLimits
 const interp = new ScriptInterpreter(codec, scripts, limits);
 
 const bip32 = await load('test/vectors/bip32.json');
+const bip32Invalid = await load('test/vectors/bip32-invalid.json');
 const bip86 = await load('test/vectors/bip86.json');
 const bip174 = await load('test/vectors/bip174.json');
 const taprootSpends = (await load('test/vectors/taproot-spends.json')).spends;
@@ -63,6 +64,17 @@ test('official BIP 32 chains: every non-hardened step derives publicly', () => {
     derived++;
   }
   assert.ok(derived >= 4, `derived ${derived} official public steps`);
+});
+
+test('every invalid extended key in BIP 32 test vector 5 is refused', () => {
+  for (const key of bip32Invalid.keys) assert.equal(Bip32.decode(key), null, key);
+});
+
+test('a key that is not on the curve is refused, and depth 255 has no children', () => {
+  const good = Bip32.decode(bip32.chains[0].xpub);
+  assert.equal(Bip32.decode(Bip32.encode({ ...good, publicKey: '02' + '5'.padStart(64, '0') })), null);
+  assert.equal(Bip32.derive({ ...good, depth: 254 }, 0).depth, 255);
+  assert.throws(() => Bip32.derive({ ...good, depth: 255 }, 0), /depth/);
 });
 
 test('hardened derivation from an xpub refuses', () => {

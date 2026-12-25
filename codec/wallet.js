@@ -4,7 +4,7 @@
 // extraction, and BIP 21 payment URIs.
 
 import { dsha256, hash160, hmacSha512, sha256, bytesToHex, hexToBytes } from './hash.js';
-import { ckdPubKey, tapOutputKey } from './secp256k1.js';
+import { ckdPubKey, parsePubkey, tapOutputKey } from './secp256k1.js';
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
@@ -56,7 +56,8 @@ export class Bip32 {
     const dv = new DataView(data.buffer, data.byteOffset);
     const version = dv.getUint32(0);
     if (!KNOWN_VERSIONS.has(version)) return null; // watch-only: xpub/tpub or nothing
-    if (data[45] !== 0x02 && data[45] !== 0x03) return null;
+    if (!parsePubkey(data.subarray(45))) return null; // not a point on the curve: nobody could spend
+    if (data[4] === 0 && data.subarray(5, 13).some(Boolean)) return null; // a master key has no parent or child number
     return {
       version,
       depth: data[4],
@@ -87,6 +88,7 @@ export class Bip32 {
   // impossible without the private key and throw.
   static derive(node, index) {
     if (index >= 0x80000000) throw new Error('hardened derivation requires the private key');
+    if (node.depth >= 255) throw new Error('depth 255 is the deepest a key can be');
     const pub = hexToBytes(node.publicKey);
     const data = new Uint8Array(37);
     data.set(pub);
