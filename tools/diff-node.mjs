@@ -23,6 +23,11 @@ import { createKernel } from '../codec/kernel.js';
 import { GcsFilter } from '../codec/filters.js';
 import { bytesToHex } from '../codec/hash.js';
 
+// our names for output types -> Core's
+export const CORE_TYPES = {
+  p2pk: 'pubkey', p2pkh: 'pubkeyhash', p2sh: 'scripthash', p2wpkh: 'witness_v0_keyhash', p2wsh: 'witness_v0_scripthash', p2tr: 'witness_v1_taproot',
+  anchor: 'anchor', multisig: 'multisig', nulldata: 'nulldata', 'witness-unknown': 'witness_unknown', nonstandard: 'nonstandard',
+};
 const sats = (btc) => (btc === undefined ? undefined : Math.round(btc * 1e8));
 
 // The node couldn't give us what we need. Any other error while comparing a
@@ -95,7 +100,9 @@ export function compareBlock(k, { raw, core, stats = null, filter = null, header
       const output = { value: sats(prevout.value), scriptPubKey: prevout.scriptPubKey.hex };
       spent += output.value;
       prevoutScripts.push(output.scriptPubKey);
-      same(at, 'address', prevout.scriptPubKey.address ?? null, script.classify(output.scriptPubKey).address);
+      const { type, address } = script.classify(output.scriptPubKey);
+      same(at, 'type', prevout.scriptPubKey.type, CORE_TYPES[type]);
+      same(at, 'address', prevout.scriptPubKey.address ?? null, address);
       if (prevout.height < height) utxo.set(`${vin.txid}:${vin.vout}`, { output, height: prevout.height, coinbase: prevout.generated });
     });
     theirs.vout.forEach((vout, n) => {
@@ -103,7 +110,9 @@ export function compareBlock(k, { raw, core, stats = null, filter = null, header
       if (!output) return;
       same(at, 'value', sats(vout.value), output.value);
       same(at, 'scriptPubKey', vout.scriptPubKey.hex, output.scriptPubKey);
-      same(at, 'address', vout.scriptPubKey.address ?? null, script.classify(output.scriptPubKey).address);
+      const { type, address } = script.classify(output.scriptPubKey);
+      same(at, 'type', vout.scriptPubKey.type, CORE_TYPES[type]);
+      same(at, 'address', vout.scriptPubKey.address ?? null, address);
     });
     if (i > 0) same(where, 'fee', sats(theirs.fee), spent - tx.outputs.reduce((s, o) => s + o.value, 0));
   });

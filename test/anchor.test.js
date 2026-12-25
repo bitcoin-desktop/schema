@@ -24,8 +24,8 @@ test('anchor: classification and address, mainnet and testnet', () => {
   const t = txbt4.script.classify('51024e73');
   assert.equal(t.type, 'anchor');
   assert.equal(t.address, 'tb1pfees9rn5nz');
-  assert.equal(mainnet.script.classify('51024e74').type, 'nonstandard'); // another 2-byte program is not an anchor
-  assert.equal(mainnet.script.classify('51034e7300').type, 'nonstandard');
+  assert.equal(mainnet.script.classify('51024e74').type, 'witness-unknown'); // another 2-byte program is not an anchor
+  assert.equal(mainnet.script.classify('51034e7300').type, 'witness-unknown');
   assert.equal(mainnet.script.classify('51204e73' + '00'.repeat(30)).type, 'p2tr');
 });
 
