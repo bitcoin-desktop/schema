@@ -136,3 +136,19 @@ test('OP_SUCCESS makes a tapscript unconditionally valid', () => {
   // ...but not outside tapscript
   assert.equal(interp.execute('50', [], {}).ok, false);
 });
+
+// Lengths of 253 and up take a CompactSize of 3 or 5 bytes in the signature message.
+const long = await load('test/vectors/taproot-long-scripts.json');
+for (const v of long.vectors) {
+  test(`key-path spend with long data, signed by Bitcoin Core: ${v.name}`, () => {
+    const tx = codec.decode('Transaction', v.tx);
+    const prevouts = [{ value: 100000, scriptPubKey: v.scriptPubKey }];
+    if (v.otherScriptLength) prevouts.push({ value: 1000, scriptPubKey: '51' + '61'.repeat(v.otherScriptLength - 1) });
+    const annex = v.annexLength ? '50' + '00'.repeat(v.annexLength - 1) : null;
+    assert.equal(bytesToHex(interp.sighashTaproot(tx, 0, prevouts, 0, { annex: annex && hexToBytes(annex) })), v.sighash);
+    const spend = { ...tx, witness: [annex ? [v.signature, annex] : [v.signature], ...prevouts.slice(1).map(() => [])] };
+    assert.equal(interp.verifyInput(spend, 0, prevouts[0], prevouts).ok, true);
+    const other = v.signature.slice(0, -2) + (v.signature.endsWith('00') ? '01' : '00');
+    assert.equal(interp.verifyInput({ ...spend, witness: [[other, ...spend.witness[0].slice(1)], ...spend.witness.slice(1)] }, 0, prevouts[0], prevouts).ok, false);
+  });
+}

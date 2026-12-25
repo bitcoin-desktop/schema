@@ -302,16 +302,12 @@ export class ScriptInterpreter {
     const u8 = (v) => Uint8Array.of(v);
     const u32 = (v) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, v, true); return b; };
     const i64 = (v) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigInt64(0, BigInt(v), true); return b; };
-    const varbytes = (bytes) => {
-      if (bytes.length >= 0xfd) fail('oversized script in sighash');
-      const b = new Uint8Array(1 + bytes.length); b[0] = bytes.length; b.set(bytes, 1);
-      return b;
-    };
     const cat = (arrs) => {
       const out = new Uint8Array(arrs.reduce((s, a) => s + a.length, 0));
       let p = 0; for (const a of arrs) { out.set(a, p); p += a.length; }
       return out;
     };
+    const varbytes = (bytes) => cat([compactSize(bytes.length), bytes]);
     const outpoint = (inp) => cat([hexToBytes(inp.prevout.txid).reverse(), u32(inp.prevout.vout)]);
 
     // sha_prevouts/amounts/scriptpubkeys/sequences/outputs depend only on the
