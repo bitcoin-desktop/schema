@@ -7,7 +7,7 @@ export const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364
 const GX = 0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n;
 const GY = 0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n;
 
-const mod = (a, m = P) => ((a % m) + m) % m;
+const mod = (a, m = P) => { const r = a % m; return r < 0n ? r + m : r; }; // one division: most of a signature check's time is spent here
 
 function modpow(b, e, m) {
   let r = 1n; b = mod(b, m);
