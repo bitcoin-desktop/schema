@@ -173,6 +173,82 @@
    ],
    "flags": "01",
    "core": null
+  },
+  {
+   "name": "a proof of the last of 5 transactions",
+   "txCount": 5,
+   "hashes": [
+    "bc6a28da86264b68b1d5b850bd91352cc25c0a278a30f5e8c7b9fa0fdabe5e4d",
+    "5edd4da7c6bfc19c9370cedba6df6ea36254348eb3827fb3e7e1b9f795284ea1"
+   ],
+   "flags": "1d",
+   "core": {
+    "root": "ac5016e25643b57f6fb3c85a1df73b43e170491d959a7da1e512d93b5732106f",
+    "matches": [
+     {
+      "txid": "5edd4da7c6bfc19c9370cedba6df6ea36254348eb3827fb3e7e1b9f795284ea1",
+      "index": 4
+     }
+    ]
+   }
+  },
+  {
+   "name": "the same proof with a spare hash",
+   "txCount": 5,
+   "hashes": [
+    "bc6a28da86264b68b1d5b850bd91352cc25c0a278a30f5e8c7b9fa0fdabe5e4d",
+    "5edd4da7c6bfc19c9370cedba6df6ea36254348eb3827fb3e7e1b9f795284ea1",
+    "bc6a28da86264b68b1d5b850bd91352cc25c0a278a30f5e8c7b9fa0fdabe5e4d"
+   ],
+   "flags": "1d",
+   "core": null
+  },
+  {
+   "name": "the same proof with a hash missing",
+   "txCount": 5,
+   "hashes": [
+    "5edd4da7c6bfc19c9370cedba6df6ea36254348eb3827fb3e7e1b9f795284ea1"
+   ],
+   "flags": "1d",
+   "core": null
+  },
+  {
+   "name": "the same proof with a spare flag byte",
+   "txCount": 5,
+   "hashes": [
+    "bc6a28da86264b68b1d5b850bd91352cc25c0a278a30f5e8c7b9fa0fdabe5e4d",
+    "5edd4da7c6bfc19c9370cedba6df6ea36254348eb3827fb3e7e1b9f795284ea1"
+   ],
+   "flags": "1d00",
+   "core": null
+  },
+  {
+   "name": "the same proof without flags",
+   "txCount": 5,
+   "hashes": [
+    "bc6a28da86264b68b1d5b850bd91352cc25c0a278a30f5e8c7b9fa0fdabe5e4d",
+    "5edd4da7c6bfc19c9370cedba6df6ea36254348eb3827fb3e7e1b9f795284ea1"
+   ],
+   "flags": "",
+   "core": null
+  },
+  {
+   "name": "the same proof without hashes",
+   "txCount": 5,
+   "hashes": [],
+   "flags": "1d",
+   "core": null
+  },
+  {
+   "name": "the last transaction twice, with the same root as the 5",
+   "txCount": 6,
+   "hashes": [
+    "bc6a28da86264b68b1d5b850bd91352cc25c0a278a30f5e8c7b9fa0fdabe5e4d",
+    "5edd4da7c6bfc19c9370cedba6df6ea36254348eb3827fb3e7e1b9f795284ea1",
+    "5edd4da7c6bfc19c9370cedba6df6ea36254348eb3827fb3e7e1b9f795284ea1"
+   ],
+   "flags": "3d",
+   "core": null
   }
  ]
 }

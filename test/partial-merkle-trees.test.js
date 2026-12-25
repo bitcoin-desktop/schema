@@ -19,6 +19,12 @@ for (const v of (await load('test/vectors/partial-merkle-trees.json')).vectors) 
   });
 }
 
+test('a count that is missing or not a whole number is refused', () => {
+  for (const txCount of [undefined, null, NaN, Infinity, -1, 0.5, 1.5, '0', '1', 1n, []]) {
+    assert.equal(spv.extract({ txCount, hashes: ['11'.repeat(32)], flags: '01' }).wellFormed, false, String(txCount));
+  }
+});
+
 test('a real header doesn\'t make its merkle root pass as a transaction', async () => {
   const { header } = codec.decode('MerkleBlock', (await load('test/vectors/merkleblock-block100000.json')).hex);
   const txid = header.merkleRoot;

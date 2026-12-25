@@ -41,7 +41,7 @@ export class SpvEngine {
   // branches — the CVE-2012-2459 check, a tx count a block can have).
   extract(merkleBlock) {
     const nTx = merkleBlock.txCount;
-    if (nTx === 0 || nTx > MAX_BLOCK_TXS) return { root: '0'.repeat(64), matches: [], wellFormed: false };
+    if (!Number.isInteger(nTx) || nTx < 1 || nTx > MAX_BLOCK_TXS) return { root: '0'.repeat(64), matches: [], wellFormed: false };
     const hashes = merkleBlock.hashes.map((h) => hexToBytes(h).reverse());
     const flags = hexToBytes(merkleBlock.flags);
     const width = (h) => (nTx + (1 << h) - 1) >> h;
