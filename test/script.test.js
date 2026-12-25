@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Codec } from '../codec/codec.js';
 import { ScriptEngine } from '../codec/script.js';
+import { CORE_TYPES } from '../tools/diff-node.mjs';
 
 const root = new URL('..', import.meta.url);
 const load = async (p) => JSON.parse(await readFile(new URL(p, root), 'utf8'));
@@ -59,6 +60,15 @@ test('witness v2 program classifies as witness-unknown with a bech32m address', 
   const { type, address } = engine.classify(hex);
   assert.equal(type, 'witness-unknown');
   assert.ok(address.startsWith('bc1z')); // witness version 2 encodes as 'z'
+});
+
+test('output types and addresses are the ones Bitcoin Core gives', async () => {
+  for (const { comment, scripts } of (await load('test/vectors/output-types.json')).cases) {
+    for (const [script, type, address] of scripts) {
+      const c = engine.classify(script);
+      assert.deepEqual([CORE_TYPES[c.type], c.address], [type, address], `${comment}: ${script}`);
+    }
+  }
 });
 
 test('truncated push classifies as nonstandard without throwing', () => {

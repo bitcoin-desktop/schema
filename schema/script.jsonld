@@ -713,12 +713,12 @@
       "@type": "Enumeration",
       "module": "btc:script",
       "label": "ScriptType",
-      "comment": "Standard output script templates. <n> in a template matches a data push of exactly n bytes; <a|b> matches either length. The addressEncoding rule derives the address from the matched data pushes (payload 'push:n' is the n-th data push) and the network's parameters (base58 version bytes, bech32 HRP).",
+      "comment": "Standard output script templates. <n> in a template matches a data push of exactly n bytes; <a|b> matches either length, <pubkey> a push of 33 bytes starting with 02 or 03, or of 65 starting with 04, 06 or 07. The addressEncoding rule derives the address from the matched data pushes (payload 'push:n' is the n-th data push) and the network's parameters (base58 version bytes, bech32 HRP).",
       "members": [
         {
           "name": "p2pk",
           "comment": "Pay to public key: the original output form, used by early coinbases including the genesis block. No address form exists.",
-          "template": "<33|65> OP_CHECKSIG"
+          "template": "<pubkey> OP_CHECKSIG"
         },
         {
           "name": "p2pkh",
@@ -798,17 +798,17 @@
         },
         {
           "name": "multisig",
-          "comment": "Bare m-of-n multisig: OP_m <pubkey>\u2026 OP_n OP_CHECKMULTISIG. No address form.",
+          "comment": "Bare m-of-n multisig: OP_m <pubkey>\u2026 OP_n OP_CHECKMULTISIG, up to 20 keys (17 to 20 are written as one-byte pushes). No address form.",
           "special": "multisig"
         },
         {
           "name": "nulldata",
-          "comment": "OP_RETURN data carrier: provably unspendable, excluded from the UTXO set.",
+          "comment": "OP_RETURN data carrier: OP_RETURN followed only by pushes. Provably unspendable, excluded from the UTXO set.",
           "special": "nulldata"
         },
         {
           "name": "witness-unknown",
-          "comment": "A witness program with a version not yet assigned semantics (OP_2..OP_16 followed by a 2-40 byte push). Valid to send to; anyone-can-spend until a soft fork defines it.",
+          "comment": "A witness program without assigned semantics: OP_1..OP_16 followed by a 2-40 byte push, other than taproot and the anchor. Valid to send to; anyone-can-spend until a soft fork defines it.",
           "special": "witness-unknown",
           "bip": 141,
           "addressEncoding": {

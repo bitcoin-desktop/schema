@@ -50,6 +50,8 @@ test('any value that differs is reported, and nothing else', () => {
   one('tx 1 input 0', 'address', (b) => { b.core.tx[1].vin[0].prevout.scriptPubKey.address = 'x'; });
   one('tx 1 output 0', 'value', (b) => { b.core.tx[1].vout[0].value += 1e-8; });
   one('tx 1 output 0', 'scriptPubKey', (b) => { b.core.tx[1].vout[0].scriptPubKey.hex += '00'; });
+  one('tx 1 input 0', 'type', (b) => { b.core.tx[1].vin[0].prevout.scriptPubKey.type = 'x'; });
+  one('tx 1 output 0', 'type', (b) => { b.core.tx[1].vout[0].scriptPubKey.type = 'x'; });
   one('tx 1 output 0', 'address', (b) => { delete b.core.tx[1].vout[0].scriptPubKey.address; });
 });
 

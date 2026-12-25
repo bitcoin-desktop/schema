@@ -57,6 +57,9 @@ export const MAX_SCRIPT_SIZE = 10000;
 export const isUnspendable = (scriptPubKeyHex, maxScriptSize = MAX_SCRIPT_SIZE) =>
   scriptPubKeyHex.startsWith('6a') || scriptPubKeyHex.length / 2 > maxScriptSize;
 
+// CPubKey::ValidSize: the first byte says how long a public key is. Whether it is a point on the curve isn't looked at.
+const isPubkey = (hex) => (/^0[23]/.test(hex) && hex.length === 66) || (/^0[467]/.test(hex) && hex.length === 130);
+
 export class ScriptEngine {
   constructor(opcodeEnum, scriptTypeEnum, params) {
     this.params = params;
@@ -123,33 +126,35 @@ export class ScriptEngine {
       const op = ops[i];
       if (tok.startsWith('<')) {
         if (op.data == null || op.code > 0x4b) return false;
+        if (tok === '<pubkey>') return isPubkey(op.data);
         return tok.slice(1, -1).split('|').some((n) => op.data.length === 2 * Number(n));
       }
       return op.name === tok && op.data == null;
     });
   }
 
-  #isSmallInt(op) { return op.code === 0x00 || (op.code >= 0x51 && op.code <= 0x60); }
+  // Core's GetScriptNumber, for the numbers in a multisig script: OP_1..OP_16, or 17 to 20 (the most keys) as a one-byte push; else 0.
+  #multisigNumber(op) {
+    if (op.code >= 0x51 && op.code <= 0x60) return op.code - 0x50;
+    return op.code === 1 && op.data >= '11' && op.data <= '14' ? parseInt(op.data, 16) : 0;
+  }
   #smallInt(op) { return op.code === 0x00 ? 0 : op.code - 0x50; }
 
   #matchSpecial(kind, ops) {
     switch (kind) {
       case 'nulldata':
-        return ops.length >= 1 && ops[0].name === 'OP_RETURN';
+        return ops.length >= 1 && ops[0].name === 'OP_RETURN' && ops.every((op, i) => i === 0 || op.code <= 0x60); // then only pushes
       case 'multisig': {
         if (ops.length < 4 || ops.at(-1).name !== 'OP_CHECKMULTISIG') return false;
-        const [m, n] = [ops[0], ops.at(-2)];
-        if (!this.#isSmallInt(m) || !this.#isSmallInt(n)) return false;
+        const m = this.#multisigNumber(ops[0]), n = this.#multisigNumber(ops.at(-2));
         const keys = ops.slice(1, -2);
-        return keys.length === this.#smallInt(n) && this.#smallInt(m) >= 1
-          && this.#smallInt(m) <= this.#smallInt(n)
-          && keys.every((k) => k.data && (k.data.length === 66 || k.data.length === 130));
+        return m >= 1 && m <= n && keys.length === n && keys.every((k) => k.data && isPubkey(k.data));
       }
       case 'witness-unknown': {
         if (ops.length !== 2 || !ops[1].data || ops[1].code > 0x4b) return false;
         const v = ops[0].code;
         const len = ops[1].data.length / 2;
-        return v >= 0x52 && v <= 0x60 && len >= 2 && len <= 40;
+        return v >= 0x51 && v <= 0x60 && len >= 2 && len <= 40;
       }
       case 'anchor': // BIP 431: exactly OP_1 PUSH2 0x4e73
         return ops.length === 2 && ops[0].name === 'OP_1' && ops[1].code === 2 && ops[1].data === '4e73';
