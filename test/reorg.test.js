@@ -63,8 +63,8 @@ class VectorSource {
 
 const freshNode = (sources, opts = {}) => new LightNode({
   codec, headerEngine: engine, storage: new MemoryStorage(),
-  sources, batchSize: 10, ...opts,
-  checkpoint: { height: 0, rawHeader: GENESIS_HEX, hash: regtest.genesisHash },
+  sources, batchSize: 10,
+  checkpoint: { height: 0, rawHeader: GENESIS_HEX, hash: regtest.genesisHash }, ...opts,
 });
 
 // canonical chain A: genesis + 24 mined headers (heights 1-24), shared by tests
@@ -123,4 +123,125 @@ test('reorg refused: disagreement beyond reorgDepth', async () => {
   node.sources = [new VectorSource([...A, a25])]; // fork is 3 back, depth allows 2
   await assert.rejects(() => node.sync(), /beyond reorg depth/);
   assert.deepEqual(node.meta, before, 'node untouched');
+});
+
+// ---- the same through syncP2p (issue #59), where the source is asked for
+// the headers after a hash instead of a height ----
+
+const hashOf = (hex) => codec.blockHash(codec.decode('BlockHeader', hex));
+
+// Answers like a Bitcoin Core peer: the headers after the first hash it has on
+// its chain, or from the start of the chain if it has none of them. `single`:
+// a source that ignores the locator and sends only the first hash.
+class PeerSource {
+  constructor(headers, { single = false, max = 2000 } = {}) {
+    Object.assign(this, { headers, single, max, base: 'peer://', asked: 0 });
+  }
+  async headersAfter(hash, locator) {
+    this.asked++;
+    const hashes = this.headers.map(hashOf);
+    const at = (this.single ? [hash] : locator).map((h) => hashes.indexOf(h)).find((i) => i >= 0) ?? 0;
+    return this.headers.slice(at + 1, at + 1 + this.max);
+  }
+}
+const branch = (fork, length) => [...A.slice(0, fork + 1), ...mineChain(A[fork], length, { merkle: 'bb'.repeat(32) })];
+const onChain = async (node, headers) => {
+  assert.equal(node.meta.tipHeight, headers.length - 1);
+  assert.equal(node.meta.tipHash, hashOf(headers.at(-1)));
+  let work = 0n;
+  for (let h = 0; h < headers.length; h++) {
+    assert.equal(codec.encodeHex('BlockHeader', await node.headerAt(h)), headers[h], `height ${h}`);
+    work += engine.work(await node.headerAt(h));
+  }
+  assert.equal(node.meta.chainWork, work.toString(16));
+};
+const synced = async (headers, opts) => {
+  const node = freshNode([], opts);
+  await node.init();
+  await node.syncP2p(new PeerSource(headers));
+  await onChain(node, headers);
+  return node;
+};
+
+for (const single of [false, true]) {
+  const kind = single ? 'a source that sends one hash' : 'a source that sends the locator';
+
+  test(`syncP2p, ${kind}: follows a heavier branch, however deep within reorgDepth`, async () => {
+    for (const fork of [23, 22, 14, 13, 5, 0]) {
+      const B = branch(fork, 24 - fork + 1);
+      const node = await synced(A), source = new PeerSource(B, { single });
+      await node.syncP2p(source);
+      await onChain(node, B);
+      assert.ok(source.asked <= (single ? 14 : 1), `asked ${source.asked} times`);
+      const resumed = new LightNode({ codec, headerEngine: engine, storage: node.storage, sources: [], checkpoint: node.checkpoint });
+      await resumed.init();
+      await onChain(resumed, B);
+    }
+  });
+
+  test(`syncP2p, ${kind}: stays on a branch with as much work, until the other gets ahead`, async () => {
+    const B = branch(22, 2), node = await synced(A);
+    await node.syncP2p(new PeerSource(B, { single }));
+    await onChain(node, A);
+    await node.syncP2p(new PeerSource(B.slice(0, 24), { single })); // and on one that is behind
+    await onChain(node, A);
+    await node.syncP2p(new PeerSource(A.slice(0, 20), { single }));
+    await onChain(node, A);
+    const more = [...B, mineOn(B.at(-1))];
+    await node.syncP2p(new PeerSource(more, { single }));
+    await onChain(node, more);
+  });
+
+  test(`syncP2p, ${kind}: a branch that arrives in small batches`, async () => {
+    const B = branch(18, 9), node = await synced(A);
+    await node.syncP2p(new PeerSource(B, { single, max: 2 })); // 3 more batches to get past our 6
+    assert.equal(node.meta.tipHeight, 26);
+    await node.syncP2p(new PeerSource(B, { single, max: 2 }));
+    await onChain(node, B);
+  });
+
+  test(`syncP2p, ${kind}: refuses a branch from beyond reorgDepth or before the checkpoint`, async () => {
+    const node = await synced(A, { reorgDepth: 3 });
+    await assert.rejects(() => node.syncP2p(new PeerSource(branch(20, 8), { single })), /rejected: bad-prevblk.*beyond reorg depth 3/);
+    await onChain(node, A);
+    const B = branch(21, 4);
+    await node.syncP2p(new PeerSource(B, { single }));
+    await onChain(node, B);
+
+    const late = freshNode([], { checkpoint: { height: 20, rawHeader: A[20], hash: hashOf(A[20]), contextHeaders: A.slice(10, 20) } });
+    await late.init();
+    await late.syncP2p(new PeerSource(A));
+    const before = { ...late.meta };
+    await assert.rejects(() => late.syncP2p(new PeerSource(branch(19, 9), { single })), /beyond reorg depth/);
+    assert.deepEqual(late.meta, before);
+  });
+
+  test(`syncP2p, ${kind}: refuses a longer branch that breaks a rule`, async () => {
+    const B = branch(20, 3);
+    B.push(mineOn(B.at(-1), { dt: -7200 })); // time-too-old
+    B.push(...mineChain(B.at(-1), 3));
+    const node = await synced(A);
+    await assert.rejects(() => node.syncP2p(new PeerSource(B, { single })), /header 24 rejected: time-too-old/);
+    await onChain(node, A);
+  });
+}
+
+test('syncP2p: calls that overlap do not add headers twice', async () => {
+  const B = branch(22, 5), node = await synced(A);
+  await Promise.all([1, 2, 3].map(() => node.syncP2p(new PeerSource(B))));
+  await onChain(node, B);
+  const failing = node.syncP2p({ base: 'down://', headersAfter: async () => { throw new Error('down'); } });
+  const next = node.syncP2p(new PeerSource([...B, mineOn(B.at(-1))]));
+  await assert.rejects(failing, /down/);
+  assert.equal((await next).tipHeight, 28, 'a failed call does not block the next');
+});
+
+test('sync also refuses a reorg from before the checkpoint', async () => {
+  const node = freshNode([new VectorSource(A)], { checkpoint: { height: 20, rawHeader: A[20], hash: hashOf(A[20]), contextHeaders: A.slice(10, 20) } });
+  await node.init();
+  await node.sync();
+  const before = { ...node.meta };
+  node.sources = [new VectorSource(branch(19, 9))];
+  await assert.rejects(() => node.sync(), /beyond reorg depth/);
+  assert.deepEqual(node.meta, before);
 });

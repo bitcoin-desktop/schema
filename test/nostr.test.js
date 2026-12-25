@@ -99,6 +99,9 @@ test('headersAfter: up to date -> [], unknown tip -> [], window-start link -> al
     const all = await src.headersAfter(hashAt(t4.run.headers.length - 13));
     assert.equal(all.length, 12, 'tip just before the window gets the whole window');
     assert.equal(all[11], t4.run.headers.at(-1));
+    // with a locator: after the first hash the window has, so an orphaned tip still finds the way back
+    const after = await src.headersAfter('ee'.repeat(32), ['ee'.repeat(32), 'dd'.repeat(32), hashAt(t4.run.headers.length - 3), hashAt(t4.run.headers.length - 9)]);
+    assert.deepEqual(after, t4.run.headers.slice(-2));
   } finally { relay.close(); }
 });
 

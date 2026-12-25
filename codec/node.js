@@ -263,7 +263,7 @@ export class LightNode {
   async #reorg(source, target) {
     // 1. fork point: highest height where we and the source agree
     let fork = null;
-    const floor = Math.max(this.meta.startHeight, this.meta.tipHeight - this.reorgDepth);
+    const floor = this.#reorgFloor();
     for (let h = this.meta.tipHeight; h >= floor; h--) {
       const theirs = (await source.headersRange(h, 1))[0];
       if (theirs && theirs === await this.storage.get(`h:${h}`)) { fork = h; break; }
@@ -273,10 +273,7 @@ export class LightNode {
     }
 
     // 2. the bar: our accumulated work above the fork
-    let oldWork = 0n;
-    for (let h = fork + 1; h <= this.meta.tipHeight; h++) {
-      oldWork += this.engine.work(await this.headerAt(h));
-    }
+    const oldWork = await this.#workAbove(fork);
 
     // 3. fetch the candidate branch until it clears the bar (more-work rule)
     const candidate = [];
@@ -294,6 +291,31 @@ export class LightNode {
     }
 
     // 4. validate the whole candidate BEFORE touching our chain
+    await this.#validateBranch(candidate, fork);
+
+    // 5. rewind to the fork and append the heavier branch
+    await this.#switchTo(candidate, fork, oldWork);
+  }
+
+  async #workAbove(fork) {
+    let work = 0n;
+    for (let h = fork + 1; h <= this.meta.tipHeight; h++) work += this.engine.work(await this.headerAt(h));
+    return work;
+  }
+
+  // The lowest height a reorg may fork from: reorgDepth back, and never
+  // before the checkpoint, which is trusted and where chainWork starts.
+  #reorgFloor() {
+    const { tipHeight } = this.meta;
+    return Math.min(tipHeight, Math.max(this.checkpoint.height, tipHeight - this.reorgDepth));
+  }
+
+  // Check a branch on top of our header at `fork`; throws, changing nothing,
+  // if any header breaks a rule.
+  async #validateBranch(candidate, fork) {
+    // the difficulty rule may look back to the start of the fork's period
+    const from = Math.floor(fork / this.engine.interval) * this.engine.interval;
+    for (let h = Math.max(this.meta.startHeight, from); h <= fork; h++) await this.headerAt(h);
     const headers = candidate.map((hex) => this.codec.decode('BlockHeader', hex));
     const prevContext = [];
     for (let h = Math.max(this.meta.startHeight, fork - 10); h <= fork; h++) {
@@ -310,11 +332,13 @@ export class LightNode {
         throw new Error(`reorg branch header ${row.height} rejected: ${bad} — refusing`);
       }
     }
+  }
 
-    // 5. rewind to the fork and append the heavier branch through the
-    // normal path (heights above the new tip may keep stale storage rows;
-    // every read is bounded by meta.tipHeight)
-    let work = BigInt('0x' + this.meta.chainWork) - oldWork;
+  // Rewind to `fork` and append a validated, heavier branch through the
+  // normal path (heights above the new tip may keep stale storage rows;
+  // every read is bounded by meta.tipHeight). `oldWork`: ours above the fork.
+  async #switchTo(candidate, fork, oldWork) {
+    const work = BigInt('0x' + this.meta.chainWork) - oldWork;
     for (let h = fork + 1; h <= this.meta.tipHeight; h++) this.cache.delete(h);
     const forkHeader = await this.headerAt(fork);
     this.meta = {
@@ -346,17 +370,92 @@ export class LightNode {
 
   // P2P-style sync through a BridgeSource: locator-based batches of up to
   // 2,000 headers per message — full IBD becomes practical in a browser.
-  async syncP2p(source, { onProgress = null, maxBatches = Infinity } = {}) {
-    let batches = 0;
-    while (batches < maxBatches) {
-      const hexes = await source.headersAfter(this.meta.tipHash);
-      if (!hexes.length) break;
-      await this.#appendBatch(hexes, this.meta.tipHeight + 1);
-      batches++;
+  // A source answers headersAfter(hash, locator) with the headers after
+  // `hash`, or after the first hash of `locator` it knows (newest first,
+  // starting with `hash`); one that ignores `locator` works too.
+  // Calls run one at a time: a poll and an announcement may overlap.
+  syncP2p(source, opts = {}) {
+    const run = (this.syncing ?? Promise.resolve()).then(() => this.#syncP2p(source, opts));
+    this.syncing = run.catch(() => {});
+    return run;
+  }
+
+  async #syncP2p(source, { onProgress = null, maxBatches = Infinity } = {}) {
+    for (let batches = 0; batches < maxBatches; batches++) {
+      const count = await this.#nextBatch(source);
+      if (!count) break;
       onProgress?.(this.meta.tipHeight, null);
-      if (hexes.length < 2000) break;
+      if (count < 2000) break;
     }
     return this.status();
+  }
+
+  // Our hashes from the tip back to the reorg floor: the last 10, then
+  // ever wider apart (Core's LocatorEntries).
+  async #locator() {
+    const out = [], floor = this.#reorgFloor();
+    for (let h = this.meta.tipHeight, step = 1; ; h = Math.max(floor, h - step)) {
+      out.push(this.codec.blockHash(await this.headerAt(h)));
+      if (h === floor) return out;
+      if (out.length > 10) step *= 2;
+    }
+  }
+
+  // Fetch and append one batch, following a reorg if the source's branch has
+  // more work than ours. Returns the size of the last batch received, or 0 if
+  // we stay where we are: nothing newer, or a branch that isn't heavier
+  // (routine when two blocks are found at once; first seen wins, as in Core).
+  async #nextBatch(source) {
+    const locator = await this.#locator();
+    const floor = this.#reorgFloor();
+    for (let i = 0; i < locator.length; i++) {
+      let hexes = await source.headersAfter(locator[i], locator.slice(i));
+      if (!hexes.length) return 0;
+      let count = hexes.length;
+      const { prevBlockHash } = this.codec.decode('BlockHeader', hexes[0]);
+      let fork = this.meta.tipHeight;
+      while (fork >= floor && this.codec.blockHash(await this.headerAt(fork)) !== prevBlockHash) fork--;
+      // doesn't connect: our tip was reorged away and the source only looked
+      // at the first hash, so ask again from further back
+      if (fork < floor) continue;
+
+      // leave out what we already have; if that's the whole batch, go on from there
+      for (;;) {
+        while (hexes.length && fork < this.meta.tipHeight && hexes[0] === await this.storage.get(`h:${fork + 1}`)) { hexes = hexes.slice(1); fork++; }
+        if (hexes.length) break;
+        const hash = this.codec.blockHash(await this.headerAt(fork));
+        hexes = await source.headersAfter(hash, [hash]);
+        if (!hexes.length || this.codec.decode('BlockHeader', hexes[0]).prevBlockHash !== hash) return 0;
+        count = hexes.length;
+      }
+      if (fork === this.meta.tipHeight) {
+        await this.#appendBatch(hexes, fork + 1);
+        return count;
+      }
+      return this.#followBranch(source, hexes, fork);
+    }
+    throw new Error(`header ${this.meta.tipHeight + 1} rejected: bad-prevblk — ${source.base} disagrees beyond reorg depth ${this.reorgDepth}`);
+  }
+
+  // The source's branch leaves ours at `fork`: switch to it once it has
+  // shown more work than ours. Every header is validated before more are
+  // fetched, and before our chain is touched.
+  async #followBranch(source, candidate, fork) {
+    const oldWork = await this.#workAbove(fork);
+    let last = candidate.length;
+    for (;;) {
+      await this.#validateBranch(candidate, fork);
+      const newWork = candidate.reduce((w, hex) => w + this.engine.work(this.codec.decode('BlockHeader', hex)), 0n);
+      if (newWork > oldWork) {
+        await this.#switchTo(candidate, fork, oldWork);
+        return last;
+      }
+      const tip = this.codec.blockHash(this.codec.decode('BlockHeader', candidate.at(-1)));
+      const more = await source.headersAfter(tip, [tip]);
+      if (!more.length || this.codec.decode('BlockHeader', more[0]).prevBlockHash !== tip) return 0;
+      candidate = [...candidate, ...more];
+      last = more.length;
+    }
   }
 
   // Verify a transaction's inclusion against OUR chain: the proof's header
@@ -418,11 +517,12 @@ export class BridgeSource {
     });
   }
 
-  // Up to 2,000 headers following tipHash, as 80-byte hexes.
-  async headersAfter(tipHash) {
+  // Up to 2,000 headers following the first hash of `locator` the peer has on
+  // its chain, as 80-byte hexes.
+  async headersAfter(tipHash, locator = [tipHash]) {
     await this.#ensure();
     this.ws.send(this.engine.encodeMessage('getheaders', {
-      version: 70016, blockLocator: [tipHash], hashStop: '0'.repeat(64),
+      version: 70016, blockLocator: locator, hashStop: '0'.repeat(64),
     }));
     const reply = await this.#waitFor(['headers']);
     if (!reply.decoded) return [];
