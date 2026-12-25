@@ -44,7 +44,7 @@ as silent gaps.
 | 5.4 | BIP Validation Rules | ✅ | `version` (BIP34/66/65 gating), `coinbase-height` (BIP34) | activation heights carried in NetworkParams |
 | 5.5 | Sequence Locks (BIP68/112) | ✅ | `sequence-locks` rule + `OP_CHECKSEQUENCEVERIFY` opcode | height-based relative locks enforced at tx-context level; time-based and out-of-window locks skip honestly (no per-coin MTP in a light window) |
 | 6.1 | Block Subsidy | ✅ | `codec/mine.js` subsidy + `coinbase-amount` rule | halving schedule |
-| 6.2 | Total Supply | ◐ | derived from subsidy schedule | not asserted as a standalone supply invariant |
+| 6.2 | Total Supply | ✅ | follows from the subsidy schedule + `coinbase-amount` rule | verified property, not a rule of its own: [test](test/blocks.test.js) adds up every subsidy (2,099,999,997,690,000 sats on mainnet, as in Core) |
 | 6.3 | Supply Limit Validation | ✅ | `output-values` [`bad-txns-vout-toolarge`] via `maxMoney`; `codec/blocks.js` `sumOut <= maxMoney` | |
 | 6.4 | Coinbase Detection | ✅ | `coinbase-first`/`-single` + codec `isCoinbase` | |
 | 6.5 | Fee Market | ⬛ | — | mempool/relay policy, not consensus |
@@ -78,8 +78,8 @@ as silent gaps.
 2. **Signet (BIP325) block-signature validation** — we already carry signet NetworkParams;
    the missing piece is validating the block signature committed in the coinbase. Natural
    extension of multi-network support. *(§11.5)*
-3. **Explicit total-supply invariant** — a standalone assertion that cumulative issuance
-   never exceeds `maxMoney`, complementing the per-output `output-values` check. *(§6.2)*
+3. ~~**Explicit total-supply invariant**~~ — **done** (issue #47): a test that all subsidies
+   together stay below `maxMoney`. *(§6.2)*
 
 ## Out of scope by design (documented, not gaps)
 
