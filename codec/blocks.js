@@ -109,8 +109,9 @@ export class BlockEngine {
           : spending.seqlockUnknown > 0 ? null : true,
       // real script + signature verification of every resolvable input;
       // pruned-away prevouts and taproot inputs skip honestly
-      'btc:rule-blockctx-scripts': ({ spending, height }) => {
+      'btc:rule-blockctx-scripts': ({ block, spending, height }) => {
         if (!this.interpreter) return null;
+        const flags = this.scriptFlags(height, this.codec.blockHash(block.header));
         // Knots' unified opt-in sighash applies from the height the chain's
         // unifiedSighashParam names (the BLAKE2b fork height); before it, and
         // on chains without the parameter, an opted-in signature reads legacy.
@@ -128,7 +129,7 @@ export class BlockEngine {
           const allPrevouts = resolved.size === tx.inputs.length
             ? tx.inputs.map((_, i) => resolved.get(i)) : null;
           for (const [inIndex, prevout] of resolved) {
-            const v = this.interpreter.verifyInput(tx, inIndex, prevout, allPrevouts, null, { unifiedSighash });
+            const v = this.interpreter.verifyInput(tx, inIndex, prevout, allPrevouts, flags, { unifiedSighash });
             if (v.ok === false) return false;
             if (v.ok === null) unsupported++;
           }
@@ -192,6 +193,19 @@ export class BlockEngine {
       (s, tx) => s + this.codec.encode('Transaction', tx, { legacy: true }).length,
       this.codec.encode('BlockHeader', block.header).length + this.#varintSize(block.transactions.length));
     return 3 * legacy + total;
+  }
+
+  // The script flags a block is checked under, as Core's GetBlockScriptFlags: P2SH, WITNESS and TAPROOT
+  // always (bar the listed exceptions), the others from their activation heights. Policy-only flags
+  // (LOW_S, NULLFAIL, …) are not consensus and never appear. Without a height every rule is on.
+  scriptFlags(height, hash) {
+    const flags = new Set(this.params.scriptFlagExceptions?.[hash] ?? ['P2SH', 'WITNESS', 'TAPROOT']);
+    const from = (activation, flag) => { if (height == null || height >= (activation ?? 0)) flags.add(flag); };
+    from(this.params.bip66Height, 'DERSIG');
+    from(this.params.bip65Height, 'CHECKLOCKTIMEVERIFY');
+    from(this.params.csvHeight, 'CHECKSEQUENCEVERIFY');
+    from(this.params.segwitHeight, 'NULLDUMMY'); // BIP147 came with segwit
+    return flags;
   }
 
   #varintSize(n) { return n < 0xfd ? 1 : n <= 0xffff ? 3 : n <= 0xffffffff ? 5 : 9; }

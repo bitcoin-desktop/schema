@@ -143,6 +143,12 @@
           "comment": "Buried deployment: segregated witness activation height (BIP 141/143/147)."
         },
         {
+          "property": "btc:scriptFlagExceptions",
+          "label": "scriptFlagExceptions",
+          "valueType": "map",
+          "comment": "Block hash -> the script flags that block is checked under, for the few historic blocks that break P2SH or taproot, which are otherwise enforced from genesis (Core's script_flag_exceptions)."
+        },
+        {
           "property": "btc:maxBlockSigopsCost",
           "label": "maxBlockSigopsCost",
           "valueType": "u32",
@@ -224,6 +230,10 @@
       "bip66Height": 363725,
       "csvHeight": 419328,
       "segwitHeight": 481824,
+      "scriptFlagExceptions": {
+        "00000000000002dc756eebf4f49723ed8d30cc28a5f108eb94b1ba88ac4f9c22": [],
+        "0000000000000000000f14c35b2d841e986ab5441de8c585d5ffe55ea1e395ad": ["P2SH", "WITNESS"]
+      },
       "maxBlockSigopsCost": 80000,
       "coinbaseMaturity": 100,
       "xpubVersion": 76067358
@@ -287,6 +297,9 @@
       "bip66Height": 330776,
       "csvHeight": 770112,
       "segwitHeight": 834624,
+      "scriptFlagExceptions": {
+        "00000000dd30457c001f4095d208cc1296b0eed002427aa599874af7a432b105": []
+      },
       "maxBlockSigopsCost": 80000,
       "coinbaseMaturity": 100,
       "allowMinDifficultyBlocks": true,
