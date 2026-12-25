@@ -152,3 +152,15 @@ for (const v of long.vectors) {
     assert.equal(interp.verifyInput({ ...spend, witness: [[other, ...spend.witness[0].slice(1)], ...spend.witness.slice(1)] }, 0, prevouts[0], prevouts).ok, false);
   });
 }
+
+// The sigops budget is 50 plus the serialized witness, whose item count takes 3 bytes from 253 items up.
+const budget = await load('test/vectors/tapscript-budget.json');
+for (const v of budget.vectors) {
+  test(`tapscript with ${v.items} witness items and ${v.budgetLeft} of its sigops budget left: Bitcoin Core ${v.accepted ? 'accepts' : 'refuses'} it`, () => {
+    const tx = codec.decode('Transaction', v.tx), prevout = { value: v.value, scriptPubKey: v.scriptPubKey };
+    assert.equal(tx.witness[0].length, v.items);
+    const r = interp.verifyInput(tx, 0, prevout, [prevout]);
+    assert.equal(r.ok, v.accepted);
+    if (!v.accepted) assert.match(r.error, /budget/);
+  });
+}

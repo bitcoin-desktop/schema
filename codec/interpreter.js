@@ -800,7 +800,7 @@ export class ScriptInterpreter {
 
     // total serialized witness size, for the tapscript sigops budget
     const witnessSize = witness.reduce((s, w) =>
-      s + w.length + (w.length < 0xfd ? 1 : w.length <= 0xffff ? 3 : 5), 1);
+      s + w.length + compactSize(w.length).length, compactSize(witness.length).length);
 
     let annex = null;
     if (witness.length >= 2 && witness[witness.length - 1][0] === 0x50) annex = witness.pop();
