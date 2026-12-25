@@ -692,6 +692,9 @@ export class ScriptInterpreter {
           if (op.error) fail(op.error);
           if (op.data == null && this.#isOpSuccess(op.code)) return { ok: true, opSuccess: true };
         }
+        // then the initial stack's limits, which OP_SUCCESSx overrides (Core's ExecuteWitnessScript)
+        if (stack.length > this.limits.maxStackSize) fail('stack size');
+        for (const el of stack) if (el.length > this.limits.maxScriptElementSize) fail('PUSH_SIZE');
       }
       const exec = [];
       let opCount = 0, opPos = 0;
@@ -704,6 +707,7 @@ export class ScriptInterpreter {
           if (executing) {
             if (ctx.flags?.has('MINIMALDATA') && !minimalPushOk(op.code, op.data)) fail('non-minimal data push');
             stack.push(hexToBytes(op.data));
+            if (stack.length + ctx.alt.length > this.limits.maxStackSize) fail('stack size');
           }
           continue;
         }

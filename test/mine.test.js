@@ -50,6 +50,13 @@ test('address decoding round-trips every esplora-verified address', () => {
   assert.equal(addressToScript('bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq', mainnetParams), null);
 });
 
+test('the miner writes the height as BIP34 needs it, from block 1', () => {
+  assert.equal(miner.coinbaseScriptSig(1), '5100');
+  assert.equal(miner.coinbaseScriptSig(16, 7), '600107');
+  assert.equal(miner.coinbaseScriptSig(17), '011100');
+  assert.equal(miner.coinbaseScriptSig(128), '02800000');
+});
+
 test('regtest subsidy halves every 150 blocks', () => {
   assert.equal(miner.subsidy(1), 50_0000_0000);
   assert.equal(miner.subsidy(150), 25_0000_0000);

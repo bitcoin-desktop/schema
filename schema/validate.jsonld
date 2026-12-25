@@ -267,8 +267,8 @@
           "errorCode": "bad-cb-height",
           "bip": 34,
           "activationParam": "bip34Height",
-          "comment": "The coinbase scriptSig must begin with a push of the block height. Active from params.bip34Height.",
-          "check": "scriptNumber(firstPush(coinbase.scriptSig)) == height"
+          "comment": "The coinbase scriptSig must begin with exactly the bytes of the block height's shortest push (OP_1..OP_16 up to 16). Active from params.bip34Height.",
+          "check": "startsWith(coinbase.scriptSig, minimalPush(height))"
         },
         {
           "@id": "btc:rule-blockctx-finality",

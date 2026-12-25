@@ -13,7 +13,7 @@
 
 import { dsha256, bytesToHex, hexToBytes } from './hash.js';
 import { ScriptEngine, isUnspendable, MAX_SCRIPT_SIZE } from './script.js';
-import { ScriptInterpreter, witnessProgram } from './interpreter.js';
+import { ScriptInterpreter, numEncode, witnessProgram } from './interpreter.js';
 
 const NULL_TXID = '0'.repeat(64);
 const keyOf = (prevout) => `${prevout.txid}:${prevout.vout}`;
@@ -22,6 +22,14 @@ export const isCoinbase = (tx) =>
   tx.inputs.length === 1
   && tx.inputs[0].prevout.txid === NULL_TXID
   && tx.inputs[0].prevout.vout === 0xffffffff;
+
+// BIP 34: the exact bytes a coinbase scriptSig must start with, Core's `CScript() << height`:
+// OP_1..OP_16 for heights 1-16, otherwise a push of the shortest script number.
+export function bip34Push(height) {
+  if (height >= 1 && height <= 16) return (0x50 + height).toString(16);
+  const n = numEncode(height);
+  return bytesToHex(Uint8Array.of(n.length, ...n));
+}
 
 export class BlockEngine {
   constructor(codec, params, ruleSets, scriptEngine = null, interpreter = null) {
@@ -72,7 +80,7 @@ export class BlockEngine {
 
     this.contextChecks = {
       'btc:rule-blockctx-bip34-height': ({ block, height }) =>
-        this.bip34Height(block.transactions[0]) === height,
+        block.transactions[0].inputs[0].scriptSig.startsWith(bip34Push(height)),
       // definite violations (double spend, nonexistent vout) fail even in a
       // pruned window; out-of-window coins whose unspent-ness can't be
       // verified make the rule skip — that is the pruning tradeoff
@@ -246,24 +254,6 @@ export class BlockEngine {
   }
 
   #varintSize(n) { return n < 0xfd ? 1 : n <= 0xffff ? 3 : n <= 0xffffffff ? 5 : 9; }
-
-  // BIP 34: the height encoded as a script-number push at the start of the
-  // coinbase scriptSig. Returns null if unparseable.
-  bip34Height(coinbaseTx) {
-    const script = hexToBytes(coinbaseTx.inputs[0].scriptSig);
-    const op = script[0];
-    if (op === undefined) return null;
-    // Heights 1-16 use the minimal push OP_1..OP_16 (0x51..0x60), a single
-    // opcode byte rather than a length-prefixed push. Core's `CScript() << height`
-    // encodes them this way, so BIP34 requires exactly this on those blocks.
-    if (op >= 0x51 && op <= 0x60) return op - 0x50;
-    // Otherwise a length-prefixed little-endian scriptnum push (1..5 data bytes).
-    const len = op;
-    if (len < 1 || len > 5 || script.length < 1 + len) return null;
-    let n = 0;
-    for (let i = len; i >= 1; i--) n = n * 256 + script[i];
-    return n;
-  }
 
   // The witness commitment carried in a coinbase output: the last output
   // whose scriptPubKey starts OP_RETURN 0x24 0xaa21a9ed; returns the 32-byte
