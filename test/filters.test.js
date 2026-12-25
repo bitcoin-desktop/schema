@@ -109,3 +109,9 @@ for (const v of large.vectors) {
     assert.equal(gcs.matchAny(key, filter, [hexToBytes('0014' + 'ab'.repeat(20))]), false);
   });
 }
+
+test('a filter that ends inside its item count is refused', () => {
+  const key = new Uint8Array(16), match = (hex) => gcs.matchAny(key, hexToBytes(hex), [Uint8Array.of(0x51)]);
+  for (const hex of ['', 'fd', 'fd05', 'fe000000', 'ff00000000000000']) assert.throws(() => match(hex), /too short/, hex);
+  assert.equal(match('00'), false); // no items
+});
