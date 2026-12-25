@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Codec } from '../codec/codec.js';
 import { BlockEngine, isCoinbase, bip34Push } from '../codec/blocks.js';
+import { Miner } from '../codec/mine.js';
 
 const root = new URL('..', import.meta.url);
 const load = async (p) => JSON.parse(await readFile(new URL(p, root), 'utf8'));
@@ -44,6 +45,23 @@ test('subsidy schedule', () => {
   assert.equal(engine.subsidy(100000), 50_0000_0000);
   assert.equal(engine.subsidy(210000), 25_0000_0000);
   assert.equal(engine.subsidy(840000), 3_1250_0000);
+});
+
+test('total supply: every subsidy there will ever be adds up to less than maxMoney', async () => {
+  for (const params of (await load('schema/chain.jsonld'))['@graph'].filter((n) => n.initialSubsidy)) {
+    const rules = new BlockEngine(codec, params, {}), miner = new Miner(codec, params);
+    const interval = params.halvingInterval;
+    let total = 0;
+    for (let start = 0; start < 70 * interval; start += interval) {
+      const subsidy = rules.subsidy(start);
+      assert.equal(rules.subsidy(start + interval - 1), subsidy, 'the same until the next halving');
+      assert.equal(miner.subsidy(start), subsidy, 'the miner claims what the rules allow');
+      total += subsidy * interval;
+      assert.ok(total <= params.maxMoney, params['@id']);
+    }
+    assert.equal(rules.subsidy(70 * interval), 0);
+    if (interval === 210000) assert.equal(total, 2099999997690000); // the total in Bitcoin Core's validation_tests.cpp
+  }
 });
 
 test('BIP34 height push: OP_1..OP_16, then the shortest number (schema#60, schema#110)', () => {
