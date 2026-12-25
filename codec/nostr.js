@@ -38,6 +38,7 @@ export class NostrSource {
     this.verifySig = verifySig;
     this.timeoutMs = timeoutMs;
     this.base = `nostr://${network}`;
+    this.usesLocator = true;
     this.lastEvent = null; // newest accepted event, for callers that care
   }
 
@@ -97,14 +98,18 @@ export class NostrSource {
     return tip;
   }
 
-  // headers strictly after tipHash, [] if we can't connect to it — the
-  // window only reaches 12 back, so a node further behind needs another
-  // source (or the NIP's u-tag bulk channels) first.
-  async headersAfter(tipHash) {
+  // headers strictly after the first hash of `locator` in the window (or
+  // just before it), [] if there is none — the window only reaches 12 back,
+  // so a node further behind needs another source (or the NIP's u-tag bulk
+  // channels) first.
+  async headersAfter(tipHash, locator = [tipHash]) {
     const w = this.#window(await this.#fetchEvent());
-    if (w[0].prevBlockHash === tipHash) return w.map((h) => h.hex);
-    const i = w.findIndex((h) => h.hash === tipHash);
-    return i < 0 ? [] : w.slice(i + 1).map((h) => h.hex);
+    for (const hash of locator) {
+      const i = w.findIndex((h) => h.hash === hash);
+      if (i >= 0) return w.slice(i + 1).map((h) => h.hex);
+      if (w[0].prevBlockHash === hash) return w.map((h) => h.hex);
+    }
+    return [];
   }
 
   async tipHeight() { return this.#tip(await this.#fetchEvent()); }
