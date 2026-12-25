@@ -113,7 +113,7 @@
         {
           "property": "btc:version",
           "label": "version",
-          "comment": "Transaction format version. Version 2 enables BIP 68 relative lock-time semantics.",
+          "comment": "Transaction format version. Version 2 and up enables BIP 68 relative lock-time semantics. Read here as signed; the rules compare it as unsigned, as Core does, so 0x80000000 and up count as above 2.",
           "wireType": "i32le",
           "bip": [68]
         },

@@ -37,9 +37,7 @@ const parseScript = makeParseScript(scriptSchema);
 // Known mismatches, keyed by "<file>#<case index>" (index counts cases, not
 // comment lines), each with the interpreter deviation it pins. bitcoin-kernel/
 // kernel#3 items are referenced by number; "new" means this corpus found it.
-const KNOWN = new Map([
-  ['tx_valid#84', 'CSV compares tx.version signed; Core casts to uint32 so 0xffffffff is >= 2 (kernel#3 note, real vector)'],
-]);
+const KNOWN = new Map([]); // none left
 
 // Run one corpus. `expectValid` selects the tx_valid vs tx_invalid semantics.
 function runCorpus(name, cases, expectValid) {
