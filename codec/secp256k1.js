@@ -72,11 +72,13 @@ const bytesToBig = (bytes) => {
 // 33-byte compressed (02/03) or 65-byte uncompressed (04) SEC1 public key
 // -> affine point, or null if not on the curve.
 export function parsePubkey(bytes) {
-  // 0x04 uncompressed; 0x06/0x07 hybrid (valid pre-STRICTENC, y given explicitly)
+  // 0x04 uncompressed; 0x06/0x07 hybrid: y given explicitly, and even for 0x06, odd for 0x07
+  // (consensus-valid, refused only by STRICTENC)
   if (bytes.length === 65 && (bytes[0] === 0x04 || bytes[0] === 0x06 || bytes[0] === 0x07)) {
     const x = bytesToBig(bytes.subarray(1, 33));
     const y = bytesToBig(bytes.subarray(33, 65));
-    if (mod(y * y) !== mod(x * x * x + 7n)) return null;
+    if (x >= P || y >= P || mod(y * y) !== mod(x * x * x + 7n)) return null;
+    if (bytes[0] !== 0x04 && (y & 1n) !== BigInt(bytes[0] & 1)) return null;
     return [x, y];
   }
   if (bytes.length === 33 && (bytes[0] === 0x02 || bytes[0] === 0x03)) {
