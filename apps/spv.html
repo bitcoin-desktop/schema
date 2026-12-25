@@ -79,6 +79,7 @@
   const load = async (p) => (await fetch(p)).json();
 
   const codec = new Codec(await load('../schema/core.jsonld'), await load('../schema/proof.jsonld'));
+  codec.setChainParams((await load('../schema/chain.jsonld'))['@graph'].find((n) => n['@id'] === 'btc:mainnet'));
   const engine = SpvEngine.fromSchemas(codec, await load('../schema/validate.jsonld'));
 
   const text = async (p) => {

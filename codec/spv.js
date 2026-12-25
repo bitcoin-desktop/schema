@@ -14,7 +14,11 @@ export class SpvEngine {
     this.ruleSet = ruleSet;
 
     this.checks = {
-      'btc:rule-spv-pow': (ctx) => this.codec.checkProofOfWork(ctx.merkleBlock.header),
+      'btc:rule-spv-pow': (ctx) => {
+        // the only work check here: without the chain's powLimit a proof could be made up for free
+        if (this.codec.chain?.powLimit == null) throw new Error('SPV needs the network: call codec.setChainParams first');
+        return this.codec.checkProofOfWork(ctx.merkleBlock.header);
+      },
       'btc:rule-spv-tree': (ctx) => ctx.extracted.wellFormed,
       'btc:rule-spv-merkle-root': (ctx) =>
         ctx.extracted.wellFormed && ctx.extracted.root === ctx.merkleBlock.header.merkleRoot,
