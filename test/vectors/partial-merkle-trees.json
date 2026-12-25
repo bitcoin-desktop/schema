@@ -1,0 +1,178 @@
+{
+ "comment": "Partial merkle trees judged by Bitcoin Core's own CPartialMerkleTree::ExtractMatches: the root and matches it returned, or null if it refused the tree. The transaction ids of the complete proofs are made up.",
+ "vectors": [
+  {
+   "name": "block 100000's merkle root as the only hash, 1 transactions claimed",
+   "txCount": 1,
+   "hashes": [
+    "f3e94742aca4b5ef85488dc37c06c3282295ffec960994b2c0d5ac2a25a95766"
+   ],
+   "flags": "01",
+   "core": {
+    "root": "f3e94742aca4b5ef85488dc37c06c3282295ffec960994b2c0d5ac2a25a95766",
+    "matches": [
+     {
+      "txid": "f3e94742aca4b5ef85488dc37c06c3282295ffec960994b2c0d5ac2a25a95766",
+      "index": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "block 100000's merkle root as the only hash, 2 transactions claimed",
+   "txCount": 2,
+   "hashes": [
+    "f3e94742aca4b5ef85488dc37c06c3282295ffec960994b2c0d5ac2a25a95766"
+   ],
+   "flags": "01",
+   "core": null
+  },
+  {
+   "name": "block 100000's merkle root as the only hash, 4 transactions claimed",
+   "txCount": 4,
+   "hashes": [
+    "f3e94742aca4b5ef85488dc37c06c3282295ffec960994b2c0d5ac2a25a95766"
+   ],
+   "flags": "01",
+   "core": null
+  },
+  {
+   "name": "block 100000's merkle root as the only hash, 16666 transactions claimed",
+   "txCount": 16666,
+   "hashes": [
+    "f3e94742aca4b5ef85488dc37c06c3282295ffec960994b2c0d5ac2a25a95766"
+   ],
+   "flags": "01",
+   "core": null
+  },
+  {
+   "name": "block 100000's merkle root as the only hash, 16667 transactions claimed",
+   "txCount": 16667,
+   "hashes": [
+    "f3e94742aca4b5ef85488dc37c06c3282295ffec960994b2c0d5ac2a25a95766"
+   ],
+   "flags": "01",
+   "core": null
+  },
+  {
+   "name": "block 100000's merkle root as the only hash, 2147483647 transactions claimed",
+   "txCount": 2147483647,
+   "hashes": [
+    "f3e94742aca4b5ef85488dc37c06c3282295ffec960994b2c0d5ac2a25a95766"
+   ],
+   "flags": "01",
+   "core": null
+  },
+  {
+   "name": "block 100000's merkle root as the only hash, 2147483648 transactions claimed",
+   "txCount": 2147483648,
+   "hashes": [
+    "f3e94742aca4b5ef85488dc37c06c3282295ffec960994b2c0d5ac2a25a95766"
+   ],
+   "flags": "01",
+   "core": null
+  },
+  {
+   "name": "block 100000's merkle root as the only hash, 2147483649 transactions claimed",
+   "txCount": 2147483649,
+   "hashes": [
+    "f3e94742aca4b5ef85488dc37c06c3282295ffec960994b2c0d5ac2a25a95766"
+   ],
+   "flags": "01",
+   "core": null
+  },
+  {
+   "name": "block 100000's merkle root as the only hash, 4294967295 transactions claimed",
+   "txCount": 4294967295,
+   "hashes": [
+    "f3e94742aca4b5ef85488dc37c06c3282295ffec960994b2c0d5ac2a25a95766"
+   ],
+   "flags": "01",
+   "core": null
+  },
+  {
+   "name": "a complete proof of the last of 16665 transactions",
+   "txCount": 16665,
+   "hashes": [
+    "564e0f12e89742c2f0403d0d39567966f60c0f9886bac0ad7000ebf1e3a98c02",
+    "8d5dd30b1837653480eccfd39bce4ca50eb1b37c36002c1cddec5390e23bb800",
+    "946938b9f3a67b666624ea61f9400d830f338dad9470d9f86b77c4e82764c510",
+    "060405a128c2cd0e49445f411a4bc2c7c02f448c975db6e58854eb111f65bbc1",
+    "a3883d60f2caaf9231a5f425b962c66acf02969b087967ae40246ca7cbb7a794"
+   ],
+   "flags": "fd5e0f",
+   "core": {
+    "root": "f93a643ac4ac729e8fd87e4d419122686ce91172c5b09f4f414b2a486c498f4e",
+    "matches": [
+     {
+      "txid": "a3883d60f2caaf9231a5f425b962c66acf02969b087967ae40246ca7cbb7a794",
+      "index": 16664
+     }
+    ]
+   }
+  },
+  {
+   "name": "a complete proof of the last of 16666 transactions",
+   "txCount": 16666,
+   "hashes": [
+    "564e0f12e89742c2f0403d0d39567966f60c0f9886bac0ad7000ebf1e3a98c02",
+    "8d5dd30b1837653480eccfd39bce4ca50eb1b37c36002c1cddec5390e23bb800",
+    "946938b9f3a67b666624ea61f9400d830f338dad9470d9f86b77c4e82764c510",
+    "060405a128c2cd0e49445f411a4bc2c7c02f448c975db6e58854eb111f65bbc1",
+    "a3883d60f2caaf9231a5f425b962c66acf02969b087967ae40246ca7cbb7a794",
+    "b03d33516240c2c50f5f7d06c2c17e04f421b96a832139a052237eec8323b721"
+   ],
+   "flags": "fd5e17",
+   "core": {
+    "root": "a95a1b8f56a9b7ed2d9c0b3b0f051f94dbd19e1f363dfad7134c0d10efcb191d",
+    "matches": [
+     {
+      "txid": "b03d33516240c2c50f5f7d06c2c17e04f421b96a832139a052237eec8323b721",
+      "index": 16665
+     }
+    ]
+   }
+  },
+  {
+   "name": "a complete proof of the last of 16667 transactions",
+   "txCount": 16667,
+   "hashes": [
+    "564e0f12e89742c2f0403d0d39567966f60c0f9886bac0ad7000ebf1e3a98c02",
+    "8d5dd30b1837653480eccfd39bce4ca50eb1b37c36002c1cddec5390e23bb800",
+    "946938b9f3a67b666624ea61f9400d830f338dad9470d9f86b77c4e82764c510",
+    "060405a128c2cd0e49445f411a4bc2c7c02f448c975db6e58854eb111f65bbc1",
+    "c0331a1bb64dfbe535490d21e9a93d7f26f750b74eb0c09aacc9be02095e7cdd",
+    "7cf05c1db99eb4326bff6f034e7af55c1396e90398898d87d28797ac3dd7dfef"
+   ],
+   "flags": "fd5e1b",
+   "core": null
+  },
+  {
+   "name": "a complete proof of the last of 20000 transactions",
+   "txCount": 20000,
+   "hashes": [
+    "564e0f12e89742c2f0403d0d39567966f60c0f9886bac0ad7000ebf1e3a98c02",
+    "d53732b6444af1b45067143dc3534a67607e2eb3f5f41a5cd5e6f114c179eb1f",
+    "b28bfa7b705d509488bcd8e7272f43fb449294e24f910031fa51ea81f23ba13d",
+    "7b0e9a2cf647f073018a4e8829ed7f8042b056c867601c1eee23fe7a37fc587d",
+    "00f133ec717b22c714c409918a28290013d578455162b4ae901c21774dbcebdc",
+    "34ee783c4a012d710e73e281b62f6acd36ecd716cbf622370a22ed7d21698ba8",
+    "eed6819871cb664f7ebc2b1e73990966cf4d1c6f0429724f3669d034efbad3c7",
+    "99afccccf7bd8aca73b481b998696c3cbfc7aac35701714fdd4d2a90c27255ea",
+    "0b64f41866ff67d359d9e29e7a12cff11576d1bb00c6027fa20b37ed5b5d52fa",
+    "365bfd52092e46a930b078c46a33bfcab895230c4264b22a61e5e94ae765cf6e"
+   ],
+   "flags": "5d7d5501",
+   "core": null
+  },
+  {
+   "name": "no transactions",
+   "txCount": 0,
+   "hashes": [
+    "f3e94742aca4b5ef85488dc37c06c3282295ffec960994b2c0d5ac2a25a95766"
+   ],
+   "flags": "01",
+   "core": null
+  }
+ ]
+}

@@ -8,6 +8,9 @@
 
 import { dsha256, bytesToHex, hexToBytes, reverseHex } from './hash.js';
 
+// The most transactions a block can have: Core's MAX_BLOCK_WEIGHT / MIN_TRANSACTION_WEIGHT (4 * 60)
+const MAX_BLOCK_TXS = Math.floor(4000000 / 240);
+
 export class SpvEngine {
   constructor(codec, ruleSet) {
     this.codec = codec;
@@ -35,9 +38,10 @@ export class SpvEngine {
   // BIP 37 partial merkle tree extraction. Returns the reconstructed root,
   // the matched txids with their block positions, and whether the encoding
   // was well-formed (all hashes and flag bits consumed, no duplicated
-  // branches — the CVE-2012-2459 check, non-zero tx count).
+  // branches — the CVE-2012-2459 check, a tx count a block can have).
   extract(merkleBlock) {
     const nTx = merkleBlock.txCount;
+    if (nTx === 0 || nTx > MAX_BLOCK_TXS) return { root: '0'.repeat(64), matches: [], wellFormed: false };
     const hashes = merkleBlock.hashes.map((h) => hexToBytes(h).reverse());
     const flags = hexToBytes(merkleBlock.flags);
     const width = (h) => (nTx + (1 << h) - 1) >> h;
@@ -68,9 +72,8 @@ export class SpvEngine {
       return dsha256(cat);
     };
 
-    const root = nTx === 0 ? new Uint8Array(32) : traverse(height, 0);
+    const root = traverse(height, 0);
     const wellFormed = !bad
-      && nTx > 0
       && hashesUsed === hashes.length
       && Math.ceil(bitsUsed / 8) === flags.length;
     return { root: reverseHex(root), matches, wellFormed };
