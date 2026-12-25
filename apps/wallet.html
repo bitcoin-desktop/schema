@@ -157,8 +157,9 @@
       let verdictHtml = '';
       if (extracted) {
         const all = prevouts.every(Boolean) ? prevouts : null;
+        const cache = {}; // the hashes all inputs share
         const results = psbt.tx.inputs.map((_, i) => prevouts[i]
-          ? interp.verifyInput(extracted, i, prevouts[i], all) : { ok: null, reason: 'no utxo data' });
+          ? interp.verifyInput(extracted, i, prevouts[i], all, null, { cache }) : { ok: null, reason: 'no utxo data' });
         const ok = results.every((r) => r.ok === true);
         const bad = results.some((r) => r.ok === false);
         verdictHtml = `<div class="summary ${bad ? 'bad' : ok ? 'ok' : 'info'}">

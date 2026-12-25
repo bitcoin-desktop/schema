@@ -143,8 +143,9 @@ export class BlockEngine {
           // array is only available when the whole tx resolved
           const allPrevouts = resolved.size === tx.inputs.length
             ? tx.inputs.map((_, i) => resolved.get(i)) : null;
+          const cache = {}; // the hashes all inputs of this tx share
           for (const [inIndex, prevout] of resolved) {
-            const v = this.interpreter.verifyInput(tx, inIndex, prevout, allPrevouts, flags, { unifiedSighash });
+            const v = this.interpreter.verifyInput(tx, inIndex, prevout, allPrevouts, flags, { unifiedSighash, cache });
             if (v.ok === false) return false;
             if (v.ok === null) unsupported++;
           }
