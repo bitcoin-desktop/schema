@@ -30,8 +30,8 @@
           "@type": "ValidationRule",
           "label": "proof-of-work",
           "errorCode": "high-hash",
-          "comment": "The header's hash, interpreted as a 256-bit number, must not exceed the target encoded by its bits field.",
-          "check": "hash(header) <= expandCompact(header.bits)"
+          "comment": "The header's hash, interpreted as a 256-bit number, must not exceed the target encoded by its bits field. The target itself must be positive, fit in 256 bits and not exceed params.powLimit.",
+          "check": "0 < expandCompact(header.bits) <= params.powLimit and hash(header) <= expandCompact(header.bits)"
         },
         {
           "@id": "btc:rule-header-difficulty",
@@ -94,8 +94,8 @@
           "@type": "ValidationRule",
           "label": "proof-of-work",
           "errorCode": "high-hash",
-          "comment": "The embedded header's hash must satisfy its own target. (Chain membership and cumulative work are established by the header phase.)",
-          "check": "hash(merkleBlock.header) <= expandCompact(merkleBlock.header.bits)"
+          "comment": "The embedded header's hash must satisfy its own target, which must be positive and not exceed params.powLimit. (Chain membership and cumulative work are established by the header phase.)",
+          "check": "0 < expandCompact(merkleBlock.header.bits) <= params.powLimit and hash(merkleBlock.header) <= expandCompact(merkleBlock.header.bits)"
         },
         {
           "@id": "btc:rule-spv-tree",

@@ -358,7 +358,18 @@ export class Codec {
     return exponent <= 3 ? mantissa >> (8n * BigInt(3 - exponent)) : mantissa << (8n * BigInt(exponent - 3));
   }
 
+  // The target `bits` stands for, or null if it isn't allowed: negative, zero, over 256 bits, or
+  // easier than the chain's powLimit (Core's DeriveTarget). A codec not bound to a chain has no
+  // powLimit to check against.
+  targetFor(bits) {
+    const target = this.expandCompact(bits);
+    if (target === 0n || (bits & 0x00800000) || target >= 1n << 256n) return null;
+    if (this.chain?.powLimit != null && target > BigInt('0x' + this.chain.powLimit)) return null;
+    return target;
+  }
+
   checkProofOfWork(header) {
-    return BigInt('0x' + this.blockHash(header)) <= this.expandCompact(header.bits);
+    const target = this.targetFor(header.bits);
+    return target != null && BigInt('0x' + this.blockHash(header)) <= target;
   }
 }

@@ -11,6 +11,7 @@ const root = new URL('..', import.meta.url);
 const load = async (p) => JSON.parse(await readFile(new URL(p, root), 'utf8'));
 
 const codec = new Codec(await load('schema/core.jsonld'), await load('schema/proof.jsonld'));
+codec.setChainParams((await load('schema/chain.jsonld'))['@graph'].find((n) => n['@id'] === 'btc:mainnet'));
 const engine = SpvEngine.fromSchemas(codec, await load('schema/validate.jsonld'));
 
 const deepProof = await load('test/vectors/merkleblock-first-segwit.json');

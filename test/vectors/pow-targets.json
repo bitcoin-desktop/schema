@@ -1,0 +1,149 @@
+{
+ "comment": "Headers on top of genesis whose hash is below the target in bits (except where the target is 0). \"core\" is what an offline Bitcoin Core node said to submitheader: \"high-hash\" means the proof of work was refused; \"bad-diffbits\" means it passed and a later rule refused the header.",
+ "vectors": [
+  {
+   "network": "btc:regtest",
+   "bits": "207fffff",
+   "core": "accepted",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494dffff7f2007000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "207ffffe",
+   "core": "bad-diffbits",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494dfeff7f2000000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "1f7fffff",
+   "core": "bad-diffbits",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494dffff7f1f4b010000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "21007fff",
+   "core": "bad-diffbits",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494dff7f002100000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "2200007f",
+   "core": "bad-diffbits",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494d7f00002203000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "2100ffff",
+   "core": "high-hash",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494dffff002100000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "220000ff",
+   "core": "high-hash",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494dff00002200000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "20ffffff",
+   "core": "high-hash",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494dffffff2000000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "21807fff",
+   "core": "high-hash",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494dff7f802100000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "2280007f",
+   "core": "high-hash",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494d7f00802205000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "21010000",
+   "core": "high-hash",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494d0000012100000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "22000100",
+   "core": "high-hash",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494d0001002200000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "23000001",
+   "core": "high-hash",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494d0100002300000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "ff123456",
+   "core": "high-hash",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494d563412ff00000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "20000000",
+   "core": "high-hash",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494d0000002000000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "20800000",
+   "core": "high-hash",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494d0000802000000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "0100ffff",
+   "core": "high-hash",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494dffff000100000000"
+  },
+  {
+   "network": "btc:regtest",
+   "bits": "00123456",
+   "core": "high-hash",
+   "header": "0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910fdededededededededededededededededededededededededededededededede32e8494d5634120000000000"
+  },
+  {
+   "network": "btc:mainnet",
+   "bits": "207fffff",
+   "core": "high-hash",
+   "header": "000000206fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000dededededededededededededededededededededededededededededededede81ad5f49ffff7f2001000000"
+  },
+  {
+   "network": "btc:mainnet",
+   "bits": "21007fff",
+   "core": "high-hash",
+   "header": "000000206fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000dededededededededededededededededededededededededededededededede81ad5f49ff7f002102000000"
+  },
+  {
+   "network": "btc:mainnet",
+   "bits": "1f00ffff",
+   "core": "high-hash",
+   "header": "000000206fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000dededededededededededededededededededededededededededededededede81ad5f49ffff001f188a0000"
+  },
+  {
+   "network": "btc:mainnet",
+   "bits": "20ffffff",
+   "core": "high-hash",
+   "header": "000000206fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000dededededededededededededededededededededededededededededededede81ad5f49ffffff2002000000"
+  },
+  {
+   "network": "btc:mainnet",
+   "bits": "23000001",
+   "core": "high-hash",
+   "header": "000000206fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000dededededededededededededededededededededededededededededededede81ad5f490100002300000000"
+  },
+  {
+   "network": "btc:mainnet",
+   "bits": "1d000000",
+   "core": "high-hash",
+   "header": "000000206fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000dededededededededededededededededededededededededededededededede81ad5f490000001d00000000"
+  }
+ ]
+}
