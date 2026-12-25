@@ -213,6 +213,7 @@ codec.encodeHex('Transaction', tx) === rawHex;   // byte-exact, always
 ```
 
 Zero dependencies, browser and Node. Run the golden tests with `npm test`.
+[`tools/diff-node.mjs`](tools/diff-node.mjs) compares the engine with your own Bitcoin Core node, block by block.
 
 ## Relationship to other work
 
