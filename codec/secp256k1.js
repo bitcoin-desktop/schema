@@ -90,23 +90,37 @@ export function parsePubkey(bytes) {
   return null;
 }
 
-// Lenient DER (r, s) parsing — pre-BIP66 chain data is not always minimally
-// encoded, and verification of historical blocks must accept it.
+// A signature's r and s, read as leniently as Core's ecdsa_signature_parse_der_lax: before BIP66
+// blocks could hold signatures that aren't strict DER. (Strict DER is checked apart, under DERSIG.)
+// The sequence length is skipped, not checked, and bytes after s are ignored. Null if unreadable;
+// r = s = 0, which never verifies, if either is out of range.
 export function parseDerSignature(bytes) {
-  try {
-    if (bytes[0] !== 0x30) return null;
-    let i = 2;
-    if (bytes[i] !== 0x02) return null;
-    const rLen = bytes[i + 1];
-    const r = bytesToBig(bytes.subarray(i + 2, i + 2 + rLen));
-    i += 2 + rLen;
-    if (bytes[i] !== 0x02) return null;
-    const sLen = bytes[i + 1];
-    const s = bytesToBig(bytes.subarray(i + 2, i + 2 + sLen));
-    return { r, s };
-  } catch {
-    return null;
+  let pos = 0;
+  const left = () => bytes.length - pos;
+  if (bytes[pos++] !== 0x30 || left() < 1) return null;
+  const seq = bytes[pos++];
+  if (seq & 0x80) {
+    if ((seq & 0x7f) > left()) return null;
+    pos += seq & 0x7f;
   }
+  const integer = () => {
+    if (left() < 2 || bytes[pos++] !== 0x02) return null;
+    let len = bytes[pos++];
+    if (len & 0x80) { // long form: that many bytes hold the length
+      let n = len & 0x7f;
+      if (n > left()) return null;
+      while (n > 0 && bytes[pos] === 0) { pos++; n--; }
+      if (n >= 4) return null;
+      for (len = 0; n > 0; n--) len = len * 256 + bytes[pos++];
+    }
+    if (len > left()) return null;
+    pos += len;
+    return bytesToBig(bytes.subarray(pos - len, pos));
+  };
+  const r = integer();
+  const s = r === null ? null : integer();
+  if (s === null) return null;
+  return r >= N || s >= N ? { r: 0n, s: 0n } : { r, s };
 }
 
 // Optional verify backend (e.g. WASM libsecp256k1) injected by performance-
