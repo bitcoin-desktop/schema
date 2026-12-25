@@ -4,6 +4,7 @@
 // a header hash at or below the target.
 
 import { dsha256, bytesToHex, hexToBytes } from './hash.js';
+import { bip34Push } from './blocks.js';
 import { numEncode } from './interpreter.js';
 
 const NULL_TXID = '0'.repeat(64);
@@ -26,9 +27,8 @@ export class Miner {
   // BIP 34 height push followed by extraNonce bytes, padded to the 2-byte
   // minimum coinbase script size.
   coinbaseScriptSig(height, extraNonce = 0) {
-    const h = numEncode(height);
     const e = numEncode(extraNonce);
-    let hex = h.length.toString(16).padStart(2, '0') + bytesToHex(h)
+    let hex = bip34Push(height)
       + e.length.toString(16).padStart(2, '0') + bytesToHex(e);
     while (hex.length < 4) hex += '00';
     return hex;

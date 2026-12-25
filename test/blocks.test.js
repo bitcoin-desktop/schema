@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Codec } from '../codec/codec.js';
-import { BlockEngine, isCoinbase } from '../codec/blocks.js';
+import { BlockEngine, isCoinbase, bip34Push } from '../codec/blocks.js';
 
 const root = new URL('..', import.meta.url);
 const load = async (p) => JSON.parse(await readFile(new URL(p, root), 'utf8'));
@@ -46,19 +46,10 @@ test('subsidy schedule', () => {
   assert.equal(engine.subsidy(840000), 3_1250_0000);
 });
 
-test('BIP34 height parses OP_1..OP_16 and length-prefixed pushes (schema#60)', () => {
-  const cb = (scriptSig) => ({ inputs: [{ scriptSig }] });
-  // Heights 1-16 encode as OP_1..OP_16 (0x51..0x60), a single opcode byte
-  // (Core's `CScript() << height`), not a length-prefixed push.
-  assert.equal(engine.bip34Height(cb('51')), 1);
-  assert.equal(engine.bip34Height(cb('5104ffffffff')), 1); // extranonce after the height
-  assert.equal(engine.bip34Height(cb('56')), 6);
-  assert.equal(engine.bip34Height(cb('60')), 16);
-  // Heights >= 17 use a length-prefixed little-endian scriptnum push.
-  assert.equal(engine.bip34Height(cb('0111')), 17);
-  assert.equal(engine.bip34Height(cb('03a08601')), 100000);
-  // Empty / unparseable coinbase scriptSig.
-  assert.equal(engine.bip34Height(cb('')), null);
+test('BIP34 height push: OP_1..OP_16, then the shortest number (schema#60, schema#110)', () => {
+  const pushes = { 1: '51', 6: '56', 16: '60', 17: '0111', 127: '017f', 128: '028000', 255: '02ff00', 256: '020001', 32767: '02ff7f', 32768: '03008000',
+    100000: '03a08601', 8388607: '03ffff7f', 8388608: '0400008000' };
+  for (const [h, hex] of Object.entries(pushes)) assert.equal(bip34Push(Number(h)), hex);
 });
 
 test('all six blocks round-trip byte-exactly', () => {
