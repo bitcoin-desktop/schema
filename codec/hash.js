@@ -72,16 +72,30 @@ export function sha256(data) {
 // Bitcoin's hash function: double SHA-256.
 export const dsha256 = (data) => sha256(sha256(data));
 
+// Hex, both ways. The engine turns every block into bytes and back, so these use the runtime's own
+// conversion where there is one (Uint8Array.fromHex, 2025), and tables where there isn't.
+const HEX = Array.from({ length: 256 }, (_, b) => b.toString(16).padStart(2, '0'));
+const NIBBLE = new Uint8Array(65536).fill(255); // char code -> value; 255: not a hex digit
+for (let i = 0; i < 22; i++) NIBBLE['0123456789abcdefABCDEF'.charCodeAt(i)] = i < 16 ? i : i - 6;
+
 export function bytesToHex(bytes) {
+  if (bytes.toHex) return bytes.toHex();
   let s = '';
-  for (const b of bytes) s += b.toString(16).padStart(2, '0');
+  for (const b of bytes) s += HEX[b];
   return s;
 }
 
 export function hexToBytes(hex) {
   if (hex.length % 2) throw new Error('odd-length hex');
+  if (Uint8Array.fromHex) return Uint8Array.fromHex(hex);
   const out = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+  let seen = 0;
+  for (let i = 0; i < out.length; i++) {
+    const hi = NIBBLE[hex.charCodeAt(2 * i)], lo = NIBBLE[hex.charCodeAt(2 * i + 1)];
+    seen |= hi | lo;
+    out[i] = (hi << 4) | lo;
+  }
+  if (seen > 15) throw new SyntaxError('not hex'); // as fromHex does
   return out;
 }
 
